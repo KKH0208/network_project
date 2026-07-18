@@ -44,7 +44,8 @@ CCNA 학습(2,688줄 정리) 및 Python 자동화(infraops_toolkit) 경험 보�
 - 핵심 문서: `CLAUDE.md`, `journey.md`, `README.md`, `docs/roadmap.md`
 - 설계/런북 문서 스켈레톤 (`docs/design/`, `docs/runbook/`)
 
-### 다음 액션 (다음 세션)
-- [ ] GitHub 원격 저장소 생성 + `git push` (repo 이름 결정, 사용자 인증)
+### 다음 액션
+- [x] GitHub 원격 저장소 생성 + `git push` → https://github.com/KKH0208/network_project (private)
 - [ ] Windows에 Cisco IOL 이미지 확보 상태 확인
 - [ ] **Phase A1 착수**: 요구사항 분석 → VLAN·IP 주소 설계(VLSM) → 라우팅·이중화 설계
+- [ ] (완성 후) 저장소 public 전환 검토
