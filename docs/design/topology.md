@@ -37,7 +37,18 @@
 | WAN | WAN 라우터 | 본사–지사 연결 |
 | Branch | 지사 라우터 + L3SW | 지사 로컬 네트워크 |
 
-## 노드 수 예산
-라우터 3~4 + 스위치 8~12 ≈ **12~16 노드** (Cisco IOL, Windows 16GB 여유)
+## 장비 인벤토리 (A1에서 예비 확정, A2에서 포트까지 상세화)
+| 사이트 | 장비 | 수 | 계층/역할 |
+|---|---|---|---|
+| HQ | HQ-CORE01 / HQ-CORE02 | 2 | Core, L3 백본, OSPF |
+| HQ | HQ-DIST01 / HQ-DIST02 | 2 | Distribution, HSRP/SVI 게이트웨이, STP root |
+| HQ | HQ-ACC01 / HQ-ACC02 / HQ-ACC03 | 3 | Access, L2 단말 수용 |
+| HQ | HQ-EDGE01 | 1 | 인터넷 NAT + WAN + OSPF ABR + default 주입 |
+| BR1 | BR1-RTR01 / BR1-SW01 | 2 | 지사1 라우터 + 액세스 |
+| BR2 | BR2-RTR01 / BR2-SW01 | 2 | 지사2 라우터 + 액세스 |
+
+**합계 ≈ 12 노드** (+ 인터넷 클라우드, DMZ 서버, 테스트 호스트). Cisco IOL, Windows 16GB로 여유.
+- Access 3대: 부서를 여러 스위치에 분산해 트렁크·STP·EtherChannel 시연.
+- *fallback*: 노드가 빠듯하면 Core+Distribution을 collapsed core로 통합.
 
 <!-- TODO(A2): 실제 인터페이스·포트·링크 번호, GNS3 배치 확정 후 다이어그램 이미지 추가 -->

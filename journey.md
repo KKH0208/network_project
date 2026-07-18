@@ -47,7 +47,7 @@ CCNA 학습(2,688줄 정리) 및 Python 자동화(infraops_toolkit) 경험 보�
 ### 다음 액션
 - [x] GitHub 원격 저장소 생성 + `git push` → https://github.com/KKH0208/network_project (private)
 - [ ] Windows에 Cisco IOL 이미지 확보 상태 확인
-- [ ] **Phase A1 착수**: 요구사항 분석 → VLAN·IP 주소 설계(VLSM) → 라우팅·이중화 설계
+- [x] **Phase A1 착수**: 요구사항 분석 → VLAN·IP 주소 설계(VLSM) → 라우팅·이중화 설계 (아래 A1 엔트리 참조)
 - [ ] (완성 후) 저장소 public 전환 검토
 
 ### 세션 워크플로우 습관 (합의)
@@ -57,3 +57,35 @@ CCNA 학습(2,688줄 정리) 및 Python 자동화(infraops_toolkit) 경험 보�
 - **페이즈 중에는 유지**: 같은 산출물을 반복 수정 중이거나 디버깅 중일 땐 clear하지 않는다.
 - **철칙**: 페이즈를 넘어가기 전, journey.md에 **결론 + "다음 액션"** 을 적고 커밋한 뒤 clear. (이게 핸드오프 장치)
 - 시작 시: "journey.md 읽고 A2 시작하자" 한마디로 이어감. (`/clear` 대신 `/compact`도 대안)
+
+---
+
+## 2026-07-18 — Phase A1 완료 (요구사항·논리 설계)
+
+### 확정 결정
+1. **회사/규모**: 한빛정밀(가칭), 500명. 본사(서울) 340 + BR1(부산) 100 + BR2(대전) 60.
+2. **VLAN 설계**: 사람 부서 6(PROD/SALES/DEV/GA/HR-FIN/EXEC) + 인프라 3(SERVER/MGMT/GUEST).
+   - **인사·재무(HR-FIN)를 민감정보 VLAN으로 분리**(방식 B) → A2 ACL 격리 명분.
+3. **IP 주소 설계(VLSM, 방식 A)**: 사이트별 /16(`10.1`=HQ, `10.2`=BR1, `10.3`=BR2, `10.255`=인프라).
+   - VLAN별 인원에 맞춰 가변 prefix(PROD /25, 대부분 /26, EXEC /27). 3옥텟=VLAN ID로 가독성.
+   - *근거*: 사설IP 무비용 → 절약보다 요약·가독성·확장 우선. /16은 "3옥텟=VLAN" 가독성의 대가.
+4. **라우팅**: OSPF 멀티 area. Area 0=본사, Area 1/2=지사(**totally stubby**), ABR=HQ-EDGE01.
+   - 인터넷 = **중앙 집중형(백홀)**: 지사도 본사 거쳐 NAT/인터넷. 엣지가 `default-information originate`.
+   - *근거*: 보안 일원화. 단점 헤어핀 지연, 대안 SD-WAN/SASE 로컬 브레이크아웃.
+5. **이중화**: 게이트웨이(HSRP)를 **Distribution**에 배치(Core 표기에서 정정). 
+   - **황금 규칙**: VLAN별 HSRP Active = STP Root 정렬 + Dist01/Dist02 부하분산.
+   - STP = **Rapid-PVST+(RSTP)** (VLAN 9개 소규모 → MSTP 불필요). EtherChannel=LACP.
+6. **장비 인벤토리(예비)**: HQ = Core×2 + Dist×2 + Access×3 + Edge×1, 지사 각 라우터+스위치 → **≈12노드**.
+
+### 산출물 (문서 반영 완료)
+- `design/requirements.md`, `company-profile.md` — 요구사항·부서·인프라 구획
+- `design/ip-vlan-plan.md` — VLAN + VLSM + 근거
+- `design/routing-redundancy.md` — OSPF 멀티area + HSRP/RSTP/EtherChannel + 근거
+- `design/topology.md` — 장비 인벤토리(예비)
+
+### 다음 액션 (A2)
+- [ ] 물리 설계: 인터페이스·포트·링크 번호, EtherChannel 포트 배치, GNS3 물리 배치
+- [ ] Loopback 배정표(`10.255.0.x`) + 내부 L3 링크 /30 상세
+- [ ] 보안 설계: 부서 간 ACL 정책 매트릭스(특히 HR-FIN 격리), DMZ, mgmt plane
+- [ ] 명명 규칙 최종 확정 → inventory와 동기화
+- [ ] (준비) Windows에 Cisco IOL 이미지 확보 상태 확인
