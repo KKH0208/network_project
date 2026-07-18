@@ -112,3 +112,41 @@ CCNA 학습(2,688줄 정리) 및 Python 자동화(infraops_toolkit) 경험 보�
 - [ ] GNS3에 토폴로지 배치 + 실제 인터페이스 번호 바인딩(링크 맵 기준)
 - [ ] 수동 기준선 설정: VLAN/트렁크/EtherChannel → OSPF 멀티area → HSRP/STP → NAT/DHCP/ACL
 - [ ] end-to-end 통신 확보 후 `configs/baseline/`에 config 저장, `runbook/verification.md`에 결과 기록
+
+---
+
+## 2026-07-19 — Phase A3 (1) Mac측 산출물 완료 (구축 전 준비물)
+
+### 배경
+A3는 Windows GNS3에서 실제 구축하는 페이즈. Claude(Mac)는 GNS3를 직접 볼 수 없으므로,
+이 세션에서는 **"Windows에서 그대로 복붙·배선하면 되는 산출물"**(포트맵·baseline config·런북)을 완성했다.
+IOL 이미지 종류는 미확인 → **표준 가정(L2 이미지=스위치, L3 이미지=라우터)**으로 작성, Windows에서 실물 확인 후 조정.
+
+### 확정/구현
+1. **인터페이스 포트 맵**(`design/interface-map.md`): A2 링크맵 20개 → IOL 실제 포트(e0/0…) 바인딩.
+   - /30 링크 양단 IP 확정, DMZ 대역 `172.16.1.0/24` 신규 선정(10/8과 분리 = 격리 가시화).
+   - 부서→Access 분산 배치(ACC01=PROD/SALES, ACC02=DEV/GA/HR-FIN, ACC03=EXEC/SERVER/GUEST).
+2. **baseline config 13개**(`configs/baseline/*.cfg`): Core2·Dist2·Access3·Edge1·지사4 + README.
+   - Core: `no switchport` routed 백본 + OSPF area0(interface 방식).
+   - Dist: VLAN/SVI + **HSRPv2**(황금규칙대로 Active=STP root 정렬, 부하분산) + **Po1(LACP)** + routed uplink + OSPF(network문, passive-default).
+   - Access: 순수 L2, dual-homing trunk, portfast+BPDU guard, 관리 SVI+default-gateway.
+   - Edge: **OSPF ABR**(area0 + area1/2 totally stubby `no-summary`) + `default-information originate` + **NAT/PAT** + DMZ GW.
+   - 지사: router-on-a-stick(dot1Q subif) + OSPF area stub + DHCP relay.
+3. **보안 ACL 매트릭스 구현**: SVI **inbound(출발지 기준)** 방식으로 반환 트래픽 미파손.
+   - `USER-STD-IN`(일반부서→HR-FIN·MGMT 차단), `HRFIN-IN`(HR-FIN 양방향 격리), `GUEST-IN`(인터넷만),
+     `INTERNET-IN`(anti-spoofing+공개서비스), `DMZ-IN`(내부 pivot 차단), `VTY-MGMT`(SSH 소스 제한).
+   - **A4 이월**: SERVER 아웃바운드 제한·정밀 stateful은 reflexive/ZBF 필요(문서화됨).
+4. **DHCP**: user SVI/지사에 `ip helper-address 10.1.100.10`(서버팜) — 서버 노드는 구축 시 세팅(미구성 시 단말 static).
+5. **하드닝 공통**: SSH v2 전용, `no ip http server`, VTY ACL, exec-timeout, 배너. 자격증명은 랩 placeholder(`Lab0nly!`), Track B에서 vault 대체.
+
+### 산출물
+- `design/interface-map.md` (신규) — 포트맵·배선표(21링크)
+- `configs/baseline/` 13개 .cfg + README.md
+- `runbook/build-order.md` (신규) — 단계별 구축 순서 + 스모크 체크 + 함정표
+- `design/security-design.md` — A3 ACL 구현 현황표 추가
+
+### 다음 액션 (A3 (2) — Windows 실행)
+- [ ] IOL 이미지 실물 확인 → 이미지 매핑 확정(불일치 시 config 조정)
+- [ ] GNS3 배선(interface-map §배선요약) + `crypto key generate` 후 각 .cfg 붙여넣기
+- [ ] `build-order.md` 순서대로 단계별 스모크 체크(백본→Dist→Access→지사→NAT)
+- [ ] `show` 출력을 `verification.md`·`configs/backups/`에 커밋 → Mac에서 리뷰·디버깅

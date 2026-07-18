@@ -47,4 +47,20 @@
 ## 후반 선택 항목 (핵심 트랙 완성 후)
 - AAA(TACACS+/RADIUS), port-security, DHCP snooping, DAI, 802.1X.
 
-<!-- 정책 매트릭스·근거 확정(A2). 실제 ACL 번호·라인은 A3 config에서 구현. -->
+## A3 구현 현황 (baseline config)
+매트릭스를 **SVI inbound(출발지 기준) ACL**로 구현 → 반환 트래픽을 깨지 않음. DIST01/02 동일 적용(HSRP failover 대비).
+
+| 정책 | 구현 | 위치 |
+|---|---|---|
+| 일반부서 → HR-FIN·MGMT 차단 | `USER-STD-IN` | HQ-DIST0x Vlan 10/20/30/40/50 in |
+| HR-FIN → SERVER/DMZ/인터넷만(양방향 격리) | `HRFIN-IN` | HQ-DIST0x Vlan45 in |
+| GUEST → 인터넷만 | `GUEST-IN` | HQ-DIST0x Vlan666 in |
+| 인터넷 인바운드 anti-spoofing + 공개서비스만 | `INTERNET-IN` | HQ-EDGE01 e0/2 in |
+| DMZ → 내부 차단(pivot 방지) | `DMZ-IN` | HQ-EDGE01 e0/3 in |
+| SSH 전용 + VTY 소스 제한 | `VTY-MGMT` | 전 장비 line vty |
+
+### A4로 이월(심화, stateful 필요)
+- **SERVER 아웃바운드 제한**: 서버 응답(DHCP offer·DNS reply 등)을 stateless로 구분하기 어려워 서비스 파손 위험 → reflexive ACL 또는 ZBF로 구현 예정.
+- 인터넷 반환 트래픽도 현재 `established`/reply 근사 → 정밀화는 reflexive/ZBF.
+
+<!-- 정책 매트릭스·근거 확정(A2). ACL은 A3 baseline에 구현(위 표), 심화는 A4. -->
