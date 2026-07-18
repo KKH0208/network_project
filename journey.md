@@ -83,9 +83,32 @@ CCNA 학습(2,688줄 정리) 및 Python 자동화(infraops_toolkit) 경험 보�
 - `design/routing-redundancy.md` — OSPF 멀티area + HSRP/RSTP/EtherChannel + 근거
 - `design/topology.md` — 장비 인벤토리(예비)
 
-### 다음 액션 (A2)
-- [ ] 물리 설계: 인터페이스·포트·링크 번호, EtherChannel 포트 배치, GNS3 물리 배치
-- [ ] Loopback 배정표(`10.255.0.x`) + 내부 L3 링크 /30 상세
-- [ ] 보안 설계: 부서 간 ACL 정책 매트릭스(특히 HR-FIN 격리), DMZ, mgmt plane
-- [ ] 명명 규칙 최종 확정 → inventory와 동기화
-- [ ] (준비) Windows에 Cisco IOL 이미지 확보 상태 확인
+### 다음 액션 (A2) — 완료 (아래 A2 엔트리 참조)
+- [x] 물리 설계: 링크 맵·EtherChannel 배치·Access dual-homing
+- [x] Loopback 배정표(`10.255.0.x`) + 내부 L3 링크 /30 상세
+- [x] 보안 설계: 부서 간 ACL 정책 매트릭스(HR-FIN 격리), DMZ, mgmt plane
+- [x] 명명 규칙 최종 확정
+- [ ] (준비) Windows에 Cisco IOL 이미지 확보 상태 확인 → A3 이월
+
+---
+
+## 2026-07-19 — Phase A2 완료 (물리·보안 설계)
+
+### 확정 결정
+1. **명명 규칙 + 인벤토리 확정**: HQ-CORE01/02, HQ-DIST01/02, HQ-ACC01~03, HQ-EDGE01, BR1/BR2-RTR01·SW01. Loopback `10.255.0.1~7`.
+2. **물리 링크 맵**: Dist-Core **풀메시 4링크**(L3/OSPF/ECMP), Dist01↔Dist02 **EtherChannel(2링크)**, **Access는 dual-homing**(각 Access를 두 Dist에 → STP·HSRP 이중화 성립), Edge↔양 Core 이중경로, Edge에 인터넷/DMZ/WAN(BR1·BR2).
+3. **인프라 주소**: 내부 L3 링크 `10.255.2.0/24`를 /30으로(0,4,8,12,16,20,24 정렬), WAN `10.255.1.0/30`·`.4/30`.
+4. **보안 설계(ACL 매트릭스)**: 방식 A(일반부서 간 기본 허용). 3대 격리 = **GUEST(인터넷만)·HR-FIN(양방향 격리)·MGMT(관리자만)**. DMZ→내부 차단(pivot 방지), SERVER 아웃바운드 차단, 항목별 근거 문서화.
+5. **관리평면 보호**: SSH 전용·VTY ACL·하드닝 → Ansible 접점(MGMT).
+
+### 산출물 (문서 반영 완료)
+- `design/naming-convention.md` — 호스트명·Loopback 확정
+- `design/topology.md` — 물리 링크 맵
+- `design/ip-vlan-plan.md` §4 — Loopback·L3 /30·WAN /30
+- `design/security-design.md` — ACL 매트릭스 + 항목별 근거 + DMZ + mgmt plane
+
+### 다음 액션 (A3 — GNS3 구축)
+- [ ] **Windows에 Cisco IOL 이미지 확보 상태 확인** (구축 전 필수 관문)
+- [ ] GNS3에 토폴로지 배치 + 실제 인터페이스 번호 바인딩(링크 맵 기준)
+- [ ] 수동 기준선 설정: VLAN/트렁크/EtherChannel → OSPF 멀티area → HSRP/STP → NAT/DHCP/ACL
+- [ ] end-to-end 통신 확보 후 `configs/baseline/`에 config 저장, `runbook/verification.md`에 결과 기록

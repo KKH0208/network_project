@@ -51,4 +51,24 @@
 - Access 3대: 부서를 여러 스위치에 분산해 트렁크·STP·EtherChannel 시연.
 - *fallback*: 노드가 빠듯하면 Core+Distribution을 collapsed core로 통합.
 
-<!-- TODO(A2): 실제 인터페이스·포트·링크 번호, GNS3 배치 확정 후 다이어그램 이미지 추가 -->
+## 물리 링크 맵 (A2 확정)
+**Access는 dual-homing**(각 Access를 Dist01·Dist02 둘 다에 연결) → STP·HSRP 이중화 성립.
+
+| # | A 장비 | B 장비 | 유형 | 비고 |
+|---|---|---|---|---|
+| 1 | HQ-CORE01 | HQ-CORE02 | L3 (OSPF) | 코어 상호연결 |
+| 2~5 | HQ-DIST01/02 | HQ-CORE01/02 | L3 (OSPF) | 풀메시 4링크 → ECMP·이중화 |
+| 6 | HQ-DIST01 | HQ-DIST02 | L2 트렁크 **EtherChannel(2링크)** | HSRP hello·VLAN 동기 |
+| 7~12 | HQ-ACC01/02/03 | HQ-DIST01·DIST02 | L2 트렁크 | 각 Access를 두 Dist에(dual-homing) |
+| 13~14 | HQ-EDGE01 | HQ-CORE01·CORE02 | L3 (OSPF) | 엣지↔백본 이중 경로 |
+| 15 | HQ-EDGE01 | Internet(클라우드) | L3, NAT outside | 인터넷 출구 |
+| 16 | HQ-EDGE01 | DMZ 서버 | L3 | DMZ 세그먼트 |
+| 17 | HQ-EDGE01 | BR1-RTR01 | L3 WAN /30 | Area 1 경계 |
+| 18 | HQ-EDGE01 | BR2-RTR01 | L3 WAN /30 | Area 2 경계 |
+| 19 | BR1-RTR01 | BR1-SW01 | L2 | 라우터가 지사 GW |
+| 20 | BR2-RTR01 | BR2-SW01 | L2 | 라우터가 지사 GW |
+
+- **EtherChannel**: Dist01↔Dist02(2링크 번들). Access-Dist 이중화는 dual-homing + STP로 처리.
+- 세부 정책(트렁크 allowed VLAN 등)·실제 인터페이스 번호는 A3 구축 시 바인딩.
+
+<!-- TODO(A2/A3): GNS3 배치 후 다이어그램 이미지 추가 -->
