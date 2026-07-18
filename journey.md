@@ -1,0 +1,50 @@
+# Journey — 의사결정 & 진행 기록
+
+이 프로젝트의 주요 결정과 진행 상황을 시간순으로 기록한다.
+**기록 시점**: 각 Phase 완료 시, 또는 주요 의사결정이 있을 때.
+각 엔트리는 `결정 / 근거 / 다음 액션` 형식을 지향한다.
+
+---
+
+## 2026-07-18 — 프로젝트 킥오프 & 전체 계획 수립 (A0)
+
+### 배경
+네트워크 엔지니어 취업용 포트폴리오로, 중견기업 네트워크를 직접 설계·구축하고 Ansible로 자동화하는 프로젝트를 시작.
+CCNA 학습(2,688줄 정리) 및 Python 자동화(infraops_toolkit) 경험 보유. 실장비·타 벤더 경험은 없음.
+
+### 확정된 6가지 핵심 결정
+1. **구동 환경** — Windows GNS3 + **Cisco IOL 이미지**로 구축.
+   - *근거*: 개발용 Mac은 M1/8GB라 x86 Cisco 이미지 로컬 구동 부적합. 별도 Windows 데스크탑(16GB)에 GNS3 설치본 존재. IOL은 노드당 ≈100MB로 12~16노드 여유.
+   - GNS3 vs PNETLab/EVE-NG/Containerlab/Packet Tracer 비교 후 **GNS3 확정**: 이미 설치됨, Cisco IOL 지원 최광, 실 SSH로 Ansible 완전 연동, 자료 최다. (PNETLab=단일 PC nested VM 부담 / Containerlab=Cisco 이미지 빈약 / Packet Tracer=실 SSH 불가로 자동화 부적합)
+
+2. **장비 벤더** — **Cisco 단일**로 코어 완성 → 여유 시 Arista vEOS 1대로 "벤더 무관 playbook" 데모(선택).
+   - *근거*: CCNA 자산 활용, 국내 채용시장 표준. 신입 포트폴리오는 "여러 벤더 얕게"보다 "한 벤더 깊게"가 유리. 멀티벤더는 자동화 단계에서 최소 비용으로 어필하는 게 가성비 최적.
+
+3. **토폴로지 규모** — 가상 중견기업(직원 ≈500, 본사+지사2). **본사 3-tier(Core 이중화/Distribution/Access) + WAN + DMZ/방화벽**.
+   - 기술 커버리지: VLAN·Trunk·RSTP·EtherChannel(LACP), Inter-VLAN, OSPF(본사)·WAN(초기 static/VPN), HSRP/VRRP, DHCP·DNS·NAT·ACL, 별도 management VLAN.
+   - *근거*: 중견기업 표준형이자 포트폴리오 설득력이 좋은 규모. 16GB로 12~16노드 무난.
+
+4. **Ansible 자동화 로드맵** — 기반접속 → Day-0 프로비저닝(Jinja2) → 서비스 선언적 배포 → **신규장비 온보딩(★하이라이트)** → 백업·drift 점검 → (선택)CI/CD·멀티벤더.
+   - 컨트롤러는 Windows(WSL)에 두고 GNS3 장비와 같은 로컬 네트워크에서 실행.
+   - *근거*: "단말 추가 시 자동 설정"이라는 핵심 요구를 B4(신규장비 온보딩)로 구체화.
+
+5. **협업 워크플로우** — Mac(Claude와 설계·문서) ↔ **git** ↔ Windows(GNS3·Ansible 실행). 실행 결과는 git으로 회수해 리뷰.
+   - *근거*: 두 PC를 네트워크로 직접 연결할 필요 없음. GNS3 작업은 Windows에서, 파일은 git으로 오감. Claude는 실행 결과 파일을 통해서만 상황을 파악하므로 결과물을 반드시 커밋.
+
+6. **저장소 구성** — `network_project`를 자체 GitHub remote를 가진 **독립 git repo**로 구성.
+   - *근거*: Desktop/git은 프로젝트별 독립 repo를 모아두는 컨테이너. 형제 프로젝트(infraops_toolkit·home_server·webGame·study_log)와 동일 패턴. 현 위치 유지, 폴더 이동 불필요.
+
+### 포트폴리오 보강 방침
+- **기본 포함**: 트러블슈팅/장애 시나리오, 엔드투엔드 검증(VirtualBox 실호스트), 결과 가시화·정량 성과, 설계 근거 문서화.
+- **후반 보류(사용자 결정: "핵심만")**: 모니터링 스택, 보안 하드닝 심화, IPv6/QoS — 핵심 트랙 완성 후 여유 시 추가.
+
+### 이번 세션 산출물
+- 독립 git repo 초기화 + `.gitignore`
+- 디렉토리 구조 스캐폴딩
+- 핵심 문서: `CLAUDE.md`, `journey.md`, `README.md`, `docs/roadmap.md`
+- 설계/런북 문서 스켈레톤 (`docs/design/`, `docs/runbook/`)
+
+### 다음 액션 (다음 세션)
+- [ ] GitHub 원격 저장소 생성 + `git push` (repo 이름 결정, 사용자 인증)
+- [ ] Windows에 Cisco IOL 이미지 확보 상태 확인
+- [ ] **Phase A1 착수**: 요구사항 분석 → VLAN·IP 주소 설계(VLSM) → 라우팅·이중화 설계
