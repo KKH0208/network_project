@@ -150,3 +150,37 @@ IOL 이미지 종류는 미확인 → **표준 가정(L2 이미지=스위치, L3
 - [ ] GNS3 배선(interface-map §배선요약) + `crypto key generate` 후 각 .cfg 붙여넣기
 - [ ] `build-order.md` 순서대로 단계별 스모크 체크(백본→Dist→Access→지사→NAT)
 - [ ] `show` 출력을 `verification.md`·`configs/backups/`에 커밋 → Mac에서 리뷰·디버깅
+
+---
+
+## 2026-07-20 — ★중대 결정: 벤더 전환 Cisco → Arista (A0 결정 수정)
+
+### 무엇을 바꿨나
+구축 벤더를 **Cisco IOL → Arista EOS(cEOS)** 로 전환. 시뮬레이터는 **GNS3 유지**.
+자동화(Ansible)는 그대로, Ansible 컬렉션만 `cisco.ios` → `arista.eos`.
+> A0 결정 #1·#2(GNS3+Cisco IOL, Cisco 단일)를 이 엔트리로 **수정**한다.
+
+### 왜 (근거)
+1. **Cisco IOL은 무료·합법 입수 경로가 없다.** Cisco 내부용이라 공개 배포 안 됨. 인터넷에 도는 이미지는
+   무단 복제(EULA 위반)라 배제. 합법 경로는 CML뿐인데 **CML Free=5노드(우리 12노드 토폴로지 불가)**,
+   CML Personal=연 $199(예산 밖). → 무료·합법으로는 Cisco IOL 불가 판정.
+2. **하나의 GNS3 플랫폼에서 설계→구축→자동화 완결**을 원함(PT+CML로 쪼개면 "포트폴리오"가 아니라 "공부용"으로 보임).
+3. **Arista vEOS/cEOS는 이메일 등록만으로 무료·합법 다운로드 + GNS3 네이티브**. Ansible `arista.eos`로 자동화 완주.
+4. **EOS CLI가 Cisco IOS와 매우 유사** → CCNA 자산 대부분 전이. "Cisco 먼저 익히고 싶다"는 욕구도 상당 부분 충족.
+5. **성능**: 16GB에서 vEOS(풀 VM 1~2GB/노드)는 빠듯 → **cEOS(컨테이너 ~0.5GB/노드) 채택**으로 12노드 여유.
+
+### 트레이드오프 (정직하게)
+- **아쉬움**: 국내 채용은 Cisco 표준이 다수. "순수 Cisco 실장비 경험"은 아님. HSRP 등 Cisco 독점 기능은 대응물로 대체.
+- **상쇄**: 벤더중립·코드형 인프라(자동화 트렌드)를 시연 → "원리를 이해하는 엔지니어"로 어필. IOS 유사 CLI라 이후 Cisco 전환 용이. 설계 원리(3-tier/OSPF/이중화/STP)는 벤더 무관 표준이라 그대로 자산.
+
+### 설계 자산 영향 — 논리는 유지, 문법·대응물만 교체
+- **유지(벤더 무관)**: A1·A2 설계 전부(요구사항·VLAN·IP/VLSM·OSPF 멀티area·보안 매트릭스·명명규칙·포트맵).
+- **대응물 교체**: HSRP → **VRRP(또는 VARP)** / EtherChannel(LACP) → **port-channel/MLAG** / Rapid-PVST+ → RSTP·MSTP.
+- **재작성 대상**: `configs/baseline/*.cfg` 13개(IOS→EOS 문법). Ansible 컬렉션·`ansible_network_os` 표기.
+
+### 다음 액션 (마이그레이션 M1)
+- [ ] `CLAUDE.md` 기술스택 갱신(Cisco IOL → Arista cEOS, `cisco.ios` → `arista.eos`, GNS3 Docker/cEOS 셋업)
+- [ ] 설계 문서 대응물 표기 수정: `routing-redundancy.md`(HSRP→VRRP), `topology.md`/`interface-map.md`(EtherChannel→MLAG/port-channel), `security-design.md`(VTY→EOS 관리평면)
+- [ ] `configs/baseline/*.cfg` 13개 EOS 문법으로 재작성(논리 동일, 문법만)
+- [ ] `build-order.md` Arista/cEOS 기준으로 갱신(이미지 등록·GNS3 Docker 셋업·EOS show 명령)
+- [ ] (선행) Windows GNS3에 cEOS 이미지 등록 + Docker/GNS3 VM 셋업 상태 확인
