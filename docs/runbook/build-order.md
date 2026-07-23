@@ -3,50 +3,94 @@
 > Track A3. **Windows GNS3에서 이 순서대로** 토폴로지를 만들고 `configs/baseline/*.cfg`를 적용한다.
 > 각 단계 끝의 스모크 체크로 다음 단계 진입 전 상태를 확인한다.
 > 전체 검증(A4)은 `verification.md`, 장애주입은 `failure-scenarios.md`.
+>
+> **2026-07-23 갱신**: 벤더 전환(Cisco IOL → Arista cEOS)에 맞춰 전면 개정.
+> 이미지 등록 절차는 [`ceos-image-setup.md`](./ceos-image-setup.md), 리소스 한계는 [`resource-sizing.md`](./resource-sizing.md) 참조.
+
+---
 
 ## 0. 사전 준비 (Windows)
-1. **IOL 이미지 확인**: GNS3에 L2 이미지(스위치)·L3 이미지(라우터) 등록 여부 확인.
-   - L2 = HQ-CORE01/02, HQ-DIST01/02, HQ-ACC01/02/03, BR1/BR2-SW01
-   - L3 = HQ-EDGE01, BR1/BR2-RTR01
-   - 이미지가 하나뿐이면: L2 이미지만 있으면 Edge/RTR도 L2 이미지로 만들되 `no switchport`+`ip routing`으로 라우팅. L3만 있으면 스위치 계층 대체 필요 → 설계 재검토(journey에 기록).
-2. **노드 생성**: 각 IOL 노드의 **Ethernet adapters = 2(8포트)**로 통일.
+
+### 0-1. 환경 확인
+1. **GNS3 VM 구동 중**(상태등 초록) + cEOS 이미지·템플릿 등록 완료 — `ceos-image-setup.md` 참조.
+2. **템플릿 설정 확인** (Preferences → Docker containers → `ceos64`):
+   - Adapters = **9** (데이터 포트 8 + 관리 1)
+   - Start command = cEOS 부팅 파라미터 (`/sbin/init systemd.setenv=...`)
+   - **Additional directories = `/mnt/flash`** ← 없으면 `write`한 설정이 컨테이너 재생성 시 소실됨
 3. **배선**: `docs/design/interface-map.md` §배선 요약(21개 링크)대로 연결.
-4. **SSH 사전 exec**(각 장비, config 붙여넣기 전):
+   - cEOS는 평면 넘버링(`Ethernet1`~). `Ethernet0`은 없고 `Management0`으로 매핑됨.
+
+### 0-2. ★ 리소스 제약에 따른 구간별 구동
+현재 GNS3 VM 동시 구동 상한은 **약 9노드**다(노드당 RAM 약 1.1GB, 실측). 12노드 전체 동시 구동은
+호스트 RAM 32GB 증설 이후에 가능하므로, **아래 단계별로 필요한 노드만 켜고 진행**한다.
+
+| 단계 | 동시 구동 노드 | 개수 |
+|---|---|---|
+| 1. 백본 | CORE01/02 + EDGE01 | 3 |
+| 2. Distribution | + DIST01/02 | 5 |
+| 3. Access | + ACC01~03 (+단말) | 8 |
+| 4. 지사 | Access 일부를 내리고 BR1/BR2 4대 투입 | ~9 |
+| A5 엔드투엔드 | **전 12노드 동시** | 12 ← RAM 증설 필요 |
+
+### 0-3. 노드 기동 및 접속 (매 노드 공통)
+1. 노드 Start
+2. **1~2분 대기** ← ★필수
+   - cEOS는 `docker ps`가 `running`이어도 EOS 에이전트(AAA 인가 provider 포함) 기동에 시간이 더 걸린다.
+   - 성급히 접속하면 `% Authorization denied for command 'enable'`이 발생한다. **설정 문제가 아니다.**
+3. GNS3 VM에 SSH 후 접속:
+   ```bash
+   docker ps                            # 컨테이너 ID 확인
+   docker exec -it <container_id> Cli
    ```
-   configure terminal
-    hostname <장비명>
-    ip domain name hanbit.lab
-    username netadmin privilege 15 secret Lab0nly!
-   end
-   crypto key generate rsa modulus 2048
+   > GNS3 내장 telnet 콘솔은 현재 정상 동작하지 않음(PID1 systemd에 read-only attach).
+4. **rsyslog 루프 차단** (전 노드 기동 후 한 번에):
+   ```bash
+   for c in $(docker ps -q); do docker exec $c systemctl mask --now rsyslog; done
    ```
-   그 다음 해당 `.cfg` 본문을 콘솔에 붙여 넣는다.
-   > IOL이 `switchport trunk encapsulation dot1q`를 거부하면(순수 dot1q 플랫폼) 그 줄만 무시하고 진행.
+   > 안 하면 컨테이너마다 rsyslogd가 초당 수백 번 재시작하며 CPU를 갉아먹는다(load 3.47 → 1.17로 개선 확인).
+   > `/etc`는 영구 볼륨이 아니라 컨테이너 재생성 시 원복되므로 매번 실행 필요.
+5. `enable` → `configure terminal` → 해당 `.cfg` 본문 붙여넣기 → **`write`**
+
+> **IOL 시절과 달라진 점**: `crypto key generate rsa` 사전 단계는 **불필요**하다(EOS가 SSH 키 자동 생성).
+> `switchport trunk encapsulation dot1q`도 EOS에 없다(dot1q만 지원하므로 명령 자체가 없음).
+
+---
 
 ## 1. 코어 백본 (CORE01/02 + EDGE01)
 1. `HQ-CORE01.cfg`, `HQ-CORE02.cfg`, `HQ-EDGE01.cfg` 적용.
 2. **스모크 체크**:
    - `show ip interface brief` — routed 링크 up, IP 정상.
+     - IP가 안 붙으면 `no switchport`가 적용됐는지 확인(EOS 포트는 기본 L2).
+   - `show ip route` — **`! IP routing not enabled`** 문구가 보이면 `ip routing` 누락.
    - `show ip ospf neighbor` — CORE01↔CORE02, CORE↔EDGE **FULL** 인접.
    - `show ip route ospf` — loopback(10.255.0.x) 상호 학습.
+
 > 이 단계에서 area0 백본이 먼저 살아야 이후 Dist/지사가 붙는다.
+> **EDGE01의 NAT는 이 단계에서 검증하지 않는다** — 6단계에서 별도 확인(cEOS 지원 여부 불확실).
 
 ## 2. Distribution (DIST01/02)
 1. `HQ-DIST01.cfg`, `HQ-DIST02.cfg` 적용.
 2. **스모크 체크**:
-   - `show etherchannel summary` — Po1 = `SU`, 멤버 `P`(2개 bundled).
+   - `show port-channel summary` — Po1 활성, 멤버 2개 bundled.
    - `show ip ospf neighbor` — DIST↔CORE FULL(각 2개).
-   - `show spanning-tree vlan 10` — DIST01이 root(primary). `vlan 45` → DIST02 root.
-   - `show standby brief` — VLAN별 Active/Standby가 설계대로(10/20/30/40/99=DIST01 Active).
+   - **`show spanning-tree mst configuration`** — 양쪽의 리전 name(`HANBIT`)·revision(`1`)·
+     instance 매핑이 **완전히 동일**한지 확인. ★가장 흔한 실수 지점
+   - `show spanning-tree mst 1` — DIST01이 root. `mst 2` → DIST02가 root.
+   - **`show vrrp brief`** — VLAN별 Master/Backup이 설계대로
+     (10/20/30/40/99 = DIST01 Master, 45/50/100/666 = DIST02 Master).
+     - **VLAN 666은 VRID 66**으로 조회해야 한다(VRRP VRID는 8비트라 666 불가).
    - `show ip route ospf` on CORE — 10.1.x SVI 서브넷 학습.
 
 ## 3. Access (ACC01/02/03)
 1. `HQ-ACC01/02/03.cfg` 적용.
 2. **스모크 체크**:
-   - `show interfaces trunk` — 업링크 e0/0·e0/1 trunk, allowed VLAN 목록 일치.
-   - `show vlan brief` — access 포트 VLAN 배정 확인.
-   - `show spanning-tree vlan 30` — 한 업링크 FWD, 다른 하나 BLK(dual-homing 정상).
+   - `show interfaces trunk` — 업링크 Et1·Et2 trunk, allowed VLAN 목록 일치.
+   - `show vlan` — access 포트 VLAN 배정 확인.
+   - **`show spanning-tree mst configuration`** — Dist와 **동일한 리전**인지 재확인.
+     리전이 다르면 각 스위치가 독립 리전이 되어 의도한 부하분산이 깨진다.
+   - `show spanning-tree mst 1` — 한 업링크 Forwarding, 다른 하나 Blocking(dual-homing 정상).
 3. **단말 배치**: 각 access 포트에 VPCS/호스트 연결(interface-map 표대로).
+   > VPCS는 IP 설정 후 **`save`**를 해야 유지된다(라우터의 `write`에 해당).
 
 ## 4. 통신 기본 검증 (본사 내부)
 - 단말에 DHCP 또는 static IP 부여(서버팜 DHCP 미구성 시 static).
@@ -61,29 +105,64 @@
 1. `BR1-RTR01.cfg`,`BR1-SW01.cfg`,`BR2-RTR01.cfg`,`BR2-SW01.cfg` 적용.
 2. **스모크 체크**:
    - `show ip ospf neighbor` on EDGE — EDGE↔BR1, EDGE↔BR2 FULL.
-   - `show ip route` on BR1-RTR01 — **`O*IA 0.0.0.0/0`**(totally stubby default)만 area 밖 경로로 존재(상세경로 없음).
+   - `show ip route` on BR1-RTR01 — **default(`0.0.0.0/0`)만** area 밖 경로로 존재(상세경로 없음)
+     → totally stubby 정상 동작.
    - 지사 단말 → 본사 서버 ping(백홀 경로).
 
 ## 6. 인터넷 / NAT
-1. EDGE `e0/2`를 GNS3 **NAT 노드**(또는 Cloud)에 연결.
+1. EDGE `Ethernet3`을 GNS3 **NAT 노드**(또는 Cloud)에 연결.
 2. **스모크 체크**:
-   - `show ip route` — EDGE에 default(`S* 0.0.0.0/0`), 내부 장비엔 `O*E2 0.0.0.0/0`(default-information originate).
-   - 내부 단말 → `8.8.8.8` ping(또는 NAT 노드 게이트웨이) → `show ip nat translations`에 변환 엔트리.
+   - `show ip route` — EDGE에 default(static), 내부 장비엔 OSPF external default(`default-information originate`).
+   - 내부 단말 → 외부 ping → `show ip nat translations`에 변환 엔트리.
    - GUEST 단말 → 인터넷 O, 내부 X 재확인.
+
+> ### ★ cEOS NAT 미지원 시 대응
+> cEOS는 리눅스 커널 포워딩을 쓰므로 실장비의 NAT가 그대로 동작하지 않을 수 있다.
+> `ip nat source dynamic ...`이 거부되거나 변환이 안 잡히면 아래로 전환한다.
+> **어느 쪽이든 OSPF ABR·스텁·default 주입 설계는 그대로 유지된다.**
+>
+> | 대안 | 방법 | 영향 |
+> |---|---|---|
+> | (A) GNS3에 위임 | 인터넷 출구를 GNS3 NAT 클라우드 노드에 직접 연결, EDGE는 static default만 | 가장 간단. NAT 시연은 못 하지만 인터넷 도달성은 확보 |
+> | (B) 엣지 교체 | 엣지 자리에만 VyOS/Linux 컨테이너 배치 | NAT 시연 가능 + **멀티벤더 구성**이 되어 오히려 어필 요소 |
 
 ## 7. 마감 (config 백업)
 - 각 장비 `show running-config`를 `configs/backups/<장비명>-running.txt`로 저장 → git commit.
 - `show` 검증 출력은 `verification.md` 결과 섹션에 붙여넣기.
 - 문제 발생 시 `troubleshooting.md`에 `증상→원인→해결` 기록.
 
+### 종료 절차 (반드시 준수)
+순서를 어기면 좀비 컨테이너가 남아 다음 실행 시 `409 Conflict`가 발생한다.
+1. 노드 전체 **Stop**
+2. GNS3 GUI **File → Quit** (창 X 버튼 아님)
+3. GNS3 VM: `ssh gns3@<VM_IP>` → `sudo shutdown -h now`
+
+---
+
 ## 자주 겪는 함정 (예방)
+
+### 네트워크 설계 관련
 | 증상 | 원인 | 조치 |
 |---|---|---|
-| OSPF 인접 안 붙음 | /30 양단 area 불일치 or MTU/network type | `show ip ospf interface`, 양단 `ip ospf network point-to-point` 확인 |
+| OSPF 인접 안 붙음 | /30 양단 area 불일치, network type 불일치, stub 타입 불일치 | `show ip ospf interface`, 양단 `ip ospf network point-to-point` 확인. 지사는 양쪽 다 stub 선언 필요 |
+| `! IP routing not enabled` | EOS는 IP 라우팅이 **기본 비활성** | `configure terminal` → `ip routing` |
+| 인터페이스에 IP가 안 붙음 (`not a routed port`) | EOS 물리 포트는 기본 L2(switchport) | 해당 포트에 `no switchport` 후 IP 부여 |
 | SVI down | 해당 VLAN이 up 포트에 없음 | 트렁크 allowed VLAN·`show vlan` 확인 |
-| HSRP 양쪽 다 Active | Po1(트렁크) 미형성으로 hello 미교환 | `show etherchannel summary`, allowed VLAN 확인 |
-| 지사에 상세경로 잔뜩 | totally stubby 미적용 | ABR(EDGE) `area X stub no-summary`, 지사 `area X stub` 확인 |
-| 인터넷 안 됨 | NAT inside/outside 지정 누락 or default 미주입 | `show ip nat statistics`, `show ip route` default 확인 |
-| SSH 접속 거부 | crypto key 미생성 or VTY-MGMT 소스 불일치 | key 재생성, 접속 소스가 MGMT 대역인지 확인 |
+| VRRP 양쪽 다 Master | Po1(트렁크) 미형성으로 advertisement 미교환 | `show port-channel summary`, allowed VLAN 확인 |
+| **MST 부하분산이 안 됨** | 리전 name/revision/VLAN 매핑 불일치 → 서로 다른 리전으로 인식 | `show spanning-tree mst configuration`을 **전 스위치에서 비교** |
+| VLAN 666의 VRRP가 설정 거부됨 | VRRP VRID는 8비트(1~255) | **VRID 66**으로 매핑(설계 확정 사항) |
+| 지사에 상세경로 잔뜩 | totally stubby 미적용 | ABR(EDGE) `area 0.0.0.1 stub no-summary`, 지사 `area 0.0.0.1 stub` 확인 |
+| 인터넷 안 됨 | NAT 미지원 or default 미주입 | 위 §6 대안 (A)/(B) 검토, `show ip route` default 확인 |
+
+### cEOS/GNS3 환경 관련
+| 증상 | 원인 | 조치 |
+|---|---|---|
+| `Authorization denied for command 'enable'` | **부팅이 덜 끝남** (설정 문제 아님) | 1~2분 기다렸다가 재접속 |
+| 재부팅하니 설정이 다 사라짐 | `/mnt/flash` 미마운트 or `write` 누락 | 템플릿 Additional directories에 `/mnt/flash`, 컨테이너 안에서 `findmnt /mnt/flash`로 검증 |
+| PC(VPCS) IP가 초기화됨 | VPCS도 명시적 저장 필요 | `save` (라우터의 `write`에 해당) |
+| `409 Conflict` (컨테이너 이름 충돌) | 비정상 종료로 좀비 컨테이너 잔존 | `docker rm -f <id>` 또는 `docker container prune`. 예방은 위 종료 절차 준수 |
+| VM이 느리고 커널에 `rcu_preempt stall` | 컨테이너 내 rsyslog 무한 재시작 루프 | `docker exec <id> systemctl mask --now rsyslog` |
+| GNS3 콘솔에 부팅 로그만 반복 | PID1(systemd)에 read-only attach | `docker exec -it <id> Cli` 사용 |
+| 노드 start 시 404 `not found` | 컨트롤러↔GNS3 VM 상태 불일치 (또는 버전 불일치) | GNS3 완전 재시작. 반복되면 `gns3server --version`(VM)과 GUI 버전 비교 |
 
 <!-- A3 구축 절차. 실행 결과는 verification.md / configs/backups 로. -->

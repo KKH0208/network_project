@@ -8,8 +8,9 @@
 **Ansible로 설정을 자동화**한다. 두 축(네트워크 설계·구축 / 자동화)을 동등한 비중으로 다룬다.
 
 ## 핵심 제약과 2-PC 워크플로우
-장비 시뮬레이션은 x86 Cisco 이미지가 필요하고, 개발용 Mac은 M1/8GB라 로컬 구동에 부적합하다.
-따라서 두 대의 컴퓨터로 역할을 나눈다.
+장비 시뮬레이션은 x86_64 이미지(Arista cEOS64)와 충분한 RAM이 필요하고, 개발용 Mac은 M1/8GB라
+로컬 구동에 부적합하다. 따라서 두 대의 컴퓨터로 역할을 나눈다.
+(Windows 데스크탑 스펙: i5-12400F 6C/12T · RAM 16GB · NVMe 1TB)
 
 ```
 ┌─────────────────────────┐        git push/pull        ┌──────────────────────────┐
@@ -27,16 +28,35 @@ Windows에서 `pull` → GNS3에 실행 → 결과(`show` 출력·로그·config
 > 파일로 저장해 git으로 커밋**해야 리뷰·디버깅이 가능하다. `configs/backups/`, `docs/runbook/` 에 결과를 남긴다.
 
 ## 기술 스택
-- **시뮬레이터**: GNS3 (Windows에 설치됨), 장비 이미지 = **Cisco IOL** (노드당 ≈100MB, 12~16노드)
-- **벤더**: Cisco 단일 시작 → 여유 시 Arista vEOS 1대로 멀티벤더 데모(선택)
-- **자동화**: Ansible + `cisco.ios` 컬렉션, `network_cli` connection, Jinja2 템플릿
+> 2026-07-20 벤더 전환(Cisco → Arista), 2026-07-23 마이그레이션 반영. 근거는 journey.md 참조.
+
+- **시뮬레이터**: GNS3 (Windows) + **GNS3 VM**(VirtualBox 기반 리눅스 VM)
+  - cEOS는 Docker 컨테이너라 리눅스 커널이 필요 → Windows에서는 GNS3 VM이 필수
+- **장비 이미지**: **Arista cEOS64-lab 4.36.1F** (Docker 컨테이너)
+  - **노드당 RAM 약 1.1GB (실측)**. 현재 동시 구동 상한 ≈9노드 → 12노드는 호스트 RAM 32GB 증설 후
+  - 인터페이스는 평면 넘버링(`Ethernet1`~). `Ethernet0`은 없고 `Management0`으로 매핑
+- **프로토콜**: Cisco 독점 기능을 표준으로 대체 — **VRRP**(←HSRP), **MSTP**(←Rapid-PVST+), **Port-Channel/LACP**(←EtherChannel)
+- **자동화**: Ansible + **`arista.eos`** 컬렉션, `network_cli` connection, Jinja2 템플릿
 - **컨트롤러**: Windows WSL (GNS3 장비와 같은 로컬 네트워크에서 SSH)
 - **문서/기록**: Markdown, git
 
+### cEOS 운용 시 반드시 지킬 것 (하드하게 얻은 교훈)
+1. **노드 Start 후 1~2분 대기 뒤 접속.** `docker ps`가 `running`이어도 EOS 에이전트는 기동 중이다.
+   성급히 들어가면 `Authorization denied for command 'enable'`이 뜨는데 **설정 문제가 아니다.**
+2. **접속은 `docker exec -it <container_id> Cli`.** GNS3 내장 telnet 콘솔은 현재 동작하지 않는다.
+3. **설정 후 `write`** (VPCS는 **`save`**). 그리고 템플릿에 **`/mnt/flash`가 마운트**돼 있어야 컨테이너 재생성 후에도 남는다.
+4. **종료는 순서대로**: 노드 전체 Stop → GNS3 **File → Quit** → VM `sudo shutdown -h now`.
+   어기면 좀비 컨테이너가 남아 `409 Conflict`가 난다.
+5. 노드 기동 후 **rsyslog 마스킹**: `for c in $(docker ps -q); do docker exec $c systemctl mask --now rsyslog; done`
+
+상세는 [`docs/runbook/ceos-image-setup.md`](./docs/runbook/ceos-image-setup.md),
+[`docs/runbook/troubleshooting.md`](./docs/runbook/troubleshooting.md),
+[`docs/runbook/resource-sizing.md`](./docs/runbook/resource-sizing.md) 참조.
+
 ## 저장소 구조
 ```
-docs/design/    네트워크 설계 문서 (요구사항·토폴로지·IP/VLAN·라우팅·보안·명명규칙)
-docs/runbook/   검증 절차·장애 시나리오·트러블슈팅 로그
+docs/design/    네트워크 설계 문서 (요구사항·토폴로지·IP/VLAN·라우팅·보안·명명규칙·인터페이스맵)
+docs/runbook/   구축 순서·검증 절차·장애 시나리오·트러블슈팅·cEOS 셋업·리소스 실측
 docs/roadmap.md 단계별 실행 로드맵 (Track A 설계·구축 / Track B 자동화)
 topology/       GNS3 프로젝트 export, 다이어그램 이미지
 configs/baseline/  수동 최초 설정(자동화 전 기준선, 참고용)

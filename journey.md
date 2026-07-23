@@ -183,4 +183,107 @@ IOL 이미지 종류는 미확인 → **표준 가정(L2 이미지=스위치, L3
 - [ ] 설계 문서 대응물 표기 수정: `routing-redundancy.md`(HSRP→VRRP), `topology.md`/`interface-map.md`(EtherChannel→MLAG/port-channel), `security-design.md`(VTY→EOS 관리평면)
 - [ ] `configs/baseline/*.cfg` 13개 EOS 문법으로 재작성(논리 동일, 문법만)
 - [ ] `build-order.md` Arista/cEOS 기준으로 갱신(이미지 등록·GNS3 Docker 셋업·EOS show 명령)
-- [ ] (선행) Windows GNS3에 cEOS 이미지 등록 + Docker/GNS3 VM 셋업 상태 확인
+- [x] (선행) Windows GNS3에 cEOS 이미지 등록 + Docker/GNS3 VM 셋업 상태 확인 (아래 2026-07-22 엔트리 참조)
+
+---
+
+## 2026-07-22 — GNS3 VM 셋업 + cEOS(Docker) 이미지 등록 완료 (마이그레이션 M1 선행 작업)
+
+### 배경
+M1 마이그레이션의 선행 조건이던 "Windows GNS3에 cEOS 이미지 등록"을 실제로 진행. 예상보다 훨씬 많은 시행착오를 거쳤고, 전 과정은 `docs/runbook/troubleshooting.md`에 상세 기록함. 이 엔트리는 결론과 남은 과제만 요약.
+
+### 확정/완료
+1. **GNS3 VM을 VirtualBox 기반으로 신규 구축**(VMware 대신). GNS3 Preferences에서 Enable + VirtualBox 엔진 선택, `.ova` import로 생성.
+   - *교훈*: GNS3 자체의 "Allocate vCPUs/RAM" 설정이 VirtualBox 수동 설정보다 우선순위가 높음 — 리소스는 GNS3 Preferences에서 직접 조정해야 함.
+2. **Arista cEOS64-lab 4.36.1F를 GNS3 VM에 수동 등록** — GNS3 내장 Import Appliance 마법사가 계속 실패(체크섬/버전 매칭 문제로 추정)해서 우회:
+   - `scp`로 GNS3 VM에 이미지 전송 → `unxz`로 압축 해제 → **`docker import`**(주의: `docker load` 아님, Arista 배포 방식이 rootfs 통짜 tar라 `import`가 맞음)로 `ceos64:4.36.1F` 이미지 생성
+   - GNS3 Docker 템플릿 수동 생성: Start command에 cEOS 표준 부팅 파라미터(`/sbin/init systemd.setenv=...MGMT_INTF=eth0` 등) 지정
+3. **라우터 노드 배치 + 기본 연결성 검증 성공**: PC1-Router-PC2 구성에서 `ip routing` 활성화 후 PC 간 통신 확인 완료.
+
+### 미해결 이슈 (이월)
+1. **GNS3 내장 telnet 콘솔이 정상 동작 안 함** — 컨테이너 PID1(systemd)의 출력에 read-only로 붙는 방식이라 로그인 프롬프트가 안 뜨고 부팅 로그만 반복 재생됨. 현재는 GNS3 VM에 SSH 후 `docker exec -it <컨테이너ID> Cli`로 우회 중. 근본 해결(콘솔 getty 설정 등)은 추후 과제.
+2. **리소스 산정 재검토 필요** — A0에서 세운 "cEOS 노드당 0.3~0.5GB, 16GB로 12~16노드 무난" 가정이 낙관적이었을 가능성. 노드 2개 + rsyslog 무한 재시작 루프만으로도 GNS3 VM 커널이 CPU 기아(rcu_preempt stall, watchdog timeout) 상태에 빠지는 걸 실제로 확인함. 향후 노드를 단계적으로 늘려가며 실측 기반으로 vCPU/RAM 재산정 필요.
+
+### 다음 액션 (M1 잔여 + 이월)
+- [ ] `CLAUDE.md` 기술스택 갱신(Cisco IOL → Arista cEOS 표기)
+- [ ] 설계 문서 대응물 표기 수정(HSRP→VRRP, EtherChannel→MLAG 등)
+- [ ] `configs/baseline/*.cfg` 13개 EOS 문법 재작성
+- [ ] `build-order.md` Arista/cEOS 기준 갱신
+- [ ] GNS3 네이티브 콘솔 문제 근본 해결(또는 `docker exec` 방식을 공식 워크플로우로 문서화)
+- [ ] 노드 수 늘려가며 GNS3 VM vCPU/RAM 실측 기반 재산정, rsyslog 루프 마스킹을 baseline 절차에 포함할지 결정
+
+---
+
+## 2026-07-23 — cEOS 환경 안정성 트러블슈팅 (컨테이너 생명주기·AAA 이슈)
+
+### 배경
+7/22 cEOS 등록 이후 처음으로 노드를 실제 운용(재시작·재접속 반복)하면서, GNS3/Docker의 **비정상 종료가 어떻게 연쇄적으로 문제를 일으키는지**를 체감한 세션. 설계보다는 운영 안정성 트러블슈팅에 집중.
+
+### 확정/완료
+1. **Docker 컨테이너 이름 충돌(409 Conflict) 원인과 해결**: GNS3/GNS3 VM을 비정상 종료(강제 종료)하면 GNS3가 자기 컨테이너 정리(`docker rm`)를 못 하고 좀비 컨테이너가 남음 → 다음에 같은 이름으로 노드를 켜려 하면 `409 Conflict`. 해결은 `docker rm <container_id>`로 좀비 제거 후 재시도.
+2. **PC1↔PC2 통신 두절 재발 원인이 EOS AAA 설정 손상으로 밝혀짐**: 컨테이너 강제 재생성 과정에서 startup-config에 `no aaa root`가 남았고, 이는 "로컬 root 접속 시 AAA 우회하고 자동으로 전체 권한 부여"하는 cEOS 기본 동작을 꺼버리는 명령. 이후 콘솔이든 `docker exec -it <id> Cli`든 `enable`부터 `Default authorization provider rejects all commands`로 거부당함.
+   - 인터페이스 flap, 노드 전체 재부팅(Stop/Start)으로도 해결 안 됨 — AAA 자체가 CLI 계층을 막고 있어서 CLI로는 못 고침(닭과 달걀 문제).
+   - **탈출구**: `docker exec -it <id> bash`로 EOS CLI가 아니라 **컨테이너의 리눅스 셸에 직접** 들어가서 `/mnt/flash/startup-config`를 `sed`로 편집해 `no aaa root` 라인 제거 → 재부팅으로 해결.
+   - *교훈*: cEOS는 결국 컨테이너이기 때문에, EOS CLI가 AAA 등으로 완전히 잠겨도 **OS 레벨(리눅스 셸) 접근이 항상 최후 탈출구로 남아있음** — 실물 장비 대비 컨테이너 기반 랩의 실질적 장점.
+3. **GNS3 정상 종료 절차 확정(사용자 확인 완료)**: 노드 전체 Stop → GNS3 GUI를 **File → Quit**으로 종료(별도 "Close Project" 메뉴는 없고 Quit이 그 역할까지 겸함) → GNS3 VM은 SSH로 `sudo shutdown -h now`로 정상 종료. 이 순서를 지키면 409 Conflict가 정상적으로 재발하지 않음을 실제로 확인함. VirtualBox/GNS3 강제 종료가 AAA 손상·좀비 컨테이너 등 연쇄 문제들의 근본 원인으로 확인됨.
+4. **진단 방법론 재확인**: ARP는 "요청이 도달했는가(인터페이스 input 카운터)"와 "실제로 처리·응답했는가(ARP 테이블)"를 분리해서 봐야 좁혀진다는 것을 실전에서 재확인. `show ip route`(connected 라우트 + routing 활성화 여부) → `show interfaces`(카운터) → `show arp` 순으로 좁혀가는 절차가 이번에도 유효했음.
+5. **PC1↔PC2 통신 최종 확인 완료**: AAA 이슈 해결 후 재테스트하여 정상 통신 확인.
+
+### ★후속 — AAA 이슈의 진짜 원인 규명 (2번 항목 정정)
+2번에서 `no aaa root`를 범인으로 지목했으나 **오진이었음.** 이후 `aaa root secret` 설정, `/mnt/flash` 영구 마운트, `write`를 다 해도 재부팅마다 재발 → 최종적으로 **"재부팅 직후 성급하게 접속한 것"**이 진짜 원인으로 확인됨.
+- cEOS는 컨테이너가 `running` 상태가 된 뒤에도 **EOS 내부 에이전트(AAA 인가 provider 포함)가 전부 올라오는 데 1~2분 더 걸림.** 그 전에 접속하면 인가 provider가 없어서 모든 명령이 거부됨.
+- **해결: 노드 Start 후 1~2분 기다렸다가 접속.** 그게 전부였음.
+- *교훈*: `docker ps`가 `running`이라고 해서 그 안의 애플리케이션이 준비된 건 아님(liveness ≠ readiness). 또한 **"조치해도 재발"할 땐 조치가 아니라 '조치 후 검증 방법'을 의심**해야 함 — 매번 성급하게 접속해 실패를 확인하는 바람에 모든 조치가 무효로 보였고, 중간에 우연히 성공한 케이스(오래 기다렸던)를 잘못 해석해 엉뚱한 가설(Sysdb 우선순위)까지 감.
+- *부수 성과*: 헤매는 과정에서 **`/mnt/flash`를 Additional directories에 등록해 영구 마운트한 것은 결과적으로 필수 조치**였음. 이게 없으면 컨테이너 재생성 시 설정이 실제로 소실되므로 baseline 절차에 포함할 것. (`findmnt /mnt/flash`로 검증 완료)
+
+### ★리소스 실측 완료 — A0 가정이 틀렸음이 확인됨 (7/22 이월 항목 종결)
+`docs/runbook/resource-sizing.md`에 전 과정 기록. 요지:
+- **cEOS 노드당 RAM 실측 약 1.1GB** — A0 가정(0.3~0.5GB)의 2~3배. 컨테이너 메모리 상한을 768MB로 제한해보니 `memory cgroup out of memory`로 EOS 기동 실패 + VM 전체 정지 → **1.1GB는 여유분이 아니라 실사용 하한**임이 확인됨.
+- **CPU는 병목이 아니었음.** 정상 상태 load 3.47의 원인은 **컨테이너 내부 rsyslog 무한 재시작 루프**(AppArmor가 `/run/syslogd.pid` 생성을 차단 → 실패 → systemd 재시작 반복, 5초에 프로세스 약 800개 생성·소멸). `systemctl mask --now rsyslog`로 차단하니 **load 3.47 → 1.17 (▼66%)**. 2026-07-22의 `rcu_preempt stall`도 이것이 진범.
+- **현재 상한: 약 9노드** (GNS3 VM에 12GB 할당 시). 목표 12노드에는 부족.
+
+### 결정
+1. **토폴로지 축소는 하지 않는다.** 병목이 RAM 단독이고, 호스트 DIMM 슬롯 2개가 비어 있어 **동일 규격(Samsung DDR4-3200 8GB) 2장 추가로 32GB 증설**하면 설계 변경 없이 12노드를 달성할 수 있기 때문. *(호스트: i5-12400F 6C/12T, 16GB, NVMe 1TB — CPU·저장장치는 12노드에 충분)*
+2. **증설 전까지는 부분 구동으로 A3 구축을 진행한다.** 전체 12노드 동시 구동이 필수인 시점은 A5 엔드투엔드 검증이므로, 그 전에 증설하면 된다.
+3. **rsyslog 마스킹을 baseline 절차에 포함한다.** 단 `/etc`는 영구 볼륨이 아니라 컨테이너 재생성 시 원복되므로, 항구 해결은 `docker commit`으로 이미지에 굽거나 B4 온보딩 playbook에 편입.
+
+### 미해결 이슈 (이월)
+- **GNS3 노드 start 시 404 (`POST /projects/.../docker/nodes/<uuid>/start not found`)** — 오늘 반복 발생하며 구축을 막고 있음. GNS3 GUI(컨트롤러)와 GNS3 VM 내 `gns3server` **버전 불일치**가 유력한 가설(2.2.x vs 3.x는 API 경로가 다름). **미확인 — 다음 세션 최우선.**
+- GNS3 네이티브 콘솔 문제(7/22 이월) 여전히 미해결.
+- 호스트 RAM 32GB 증설 (구매 예정)
+
+---
+
+## 2026-07-23 — M1 마이그레이션 대부분 완료 (설계 문서 + baseline config 13개 EOS 전환)
+
+### 확정 결정 — Cisco 독점 기능의 대응물
+| 기존 (Cisco) | 채택 (Arista/표준) | 근거 |
+|---|---|---|
+| HSRP | **VRRP** (RFC 5798) | ① 표준이라 멀티벤더 통용 → "벤더 중립" 서사와 일치 ② 가상IP·우선순위·preempt가 1:1 대응해 CCNA 자산 전이 ③ Arista 고유 VARP도 후보였으나 Active/Standby 개념과 "Master=Root 정렬" 서사가 사라져 제외 |
+| Rapid-PVST+ | **MSTP** (IEEE 802.1s), 인스턴스 2개 | 설계상 필요한 트리는 "DIST01이 root인 그룹"과 "DIST02가 root인 그룹" **2개뿐**인데 PVST는 VLAN 수(9개)만큼 중복 계산함. MSTP는 인스턴스 2개로 **설계 의도와 구현이 1:1 대응**하고 확장성도 좋음. EOS 기본값 |
+| EtherChannel(LACP) | **Port-Channel(LACP)** | 명칭만 다름. 802.3ad 동일 |
+| — | **MLAG 미채택** | 대역폭 2배라는 장점이 있으나 ① VARP와 짝을 이루는 설계라 VRRP 결정과 충돌 ② A1/A2의 STP·게이트웨이 이중화 서사가 통째로 사라짐. 본 프로젝트 목적은 "이중화 원리를 이해하고 설계했다"를 보이는 것 → 정통 구성 채택. 향후 심화 데모로 이월 |
+
+### ★작업 중 발견한 설계 제약 — VRRP VRID는 8비트
+**VLAN 666의 VRID를 66으로 변경.** HSRPv2는 그룹 번호를 4095까지 지원하지만 VRRP의 VRID는 1~255다.
+"VRID = VLAN ID" 가독성 규칙의 유일한 예외가 됨. → *단순 문법 번역이 아니라 프로토콜 스펙 차이까지 확인해야 함을 보여주는 사례.*
+
+### 완료된 산출물
+1. **`design/interface-map.md` 전면 갱신** — IOL 슬롯/포트(`e0/0`) → cEOS 평면 번호(`Ethernet1`) 전면 재바인딩(변환식 `Et = 슬롯×4 + 포트 + 1`). `Ethernet0`은 존재하지 않고 `Management0`으로 매핑된다는 점, L2/L3 이미지 구분이 사라지고 `no switchport`로 역할이 결정된다는 점 명시.
+2. **`design/routing-redundancy.md` §2 재작성** — VRRP/MSTP/Port-Channel 기준으로 교체하고 위 근거 전부 기록. MST 리전 불일치 함정을 A4 트러블슈팅 소재로 명시.
+3. **`configs/baseline/*.cfg` 13개 전부 EOS 문법 재작성** — Core2·Dist2·Access3·Edge1·지사4 + README.
+4. **`configs/baseline/README.md` 재작성** — 전환 내용을 ①프로토콜 교체 ②플랫폼 차이 ③문법 표기 3층위로 정리.
+
+### 검증 필요 (A3 구축 시 최우선)
+- **VRRP CLI 문법**: EOS 4.22 전후로 문법이 바뀌었다. 현재 신형(`vrrp 10 ipv4 ...` / `priority-level`) 기준으로 작성했으므로, 장비에서 `vrrp 10 ?`로 확인 후 구형이면 교체.
+- **cEOS의 NAT 지원 여부**: 컨테이너는 리눅스 커널 포워딩을 쓰므로 실장비 NAT가 그대로 동작하지 않을 수 있음. 불가 시 대안 두 가지를 EDGE01 config 주석에 기록해둠(GNS3 NAT 클라우드에 위임 / 엣지만 VyOS·Linux로 대체). **어느 쪽이든 OSPF ABR·스텁·default 주입 설계는 유지된다.**
+
+### 다음 액션
+- [ ] **404 원인 규명** — `gns3server --version`(VM) vs Help→About(GUI) 버전 비교. 불일치 시 버전 정합 작업 ← **구축 착수 전 필수**
+- [x] (M1) `CLAUDE.md` 기술스택 갱신 — cEOS 운용 5대 수칙(부팅 대기·`docker exec` 접속·`write`/`/mnt/flash`·종료 순서·rsyslog 마스킹) 포함
+- [x] (M1) `build-order.md` 전면 개정 — 구간별 구동 계획, MST 리전 검증·VRRP 확인 절차, cEOS NAT 미지원 시 대안 A/B, 함정표를 "설계"와 "환경" 두 갈래로 분리
+- [ ] (M1 잔여) `topology.md`·`security-design.md`의 잔여 Cisco 용어 정리
+- [ ] **A3(2) 구축 착수** — 백본(Core·Dist) → Access → 지사 순으로 구간별 구동(현재 동시 구동 상한 약 9노드)
+- [ ] 호스트 RAM 32GB 증설 (A5 이전까지)
+- [ ] GNS3 네이티브 콘솔 근본 해결 또는 workaround 공식화
+- [ ] (습관) GNS3 종료 시 "노드 Stop 전체 → File→Quit → VM `sudo shutdown -h now`" 순서 준수
