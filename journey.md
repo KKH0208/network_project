@@ -287,3 +287,47 @@ M1 마이그레이션의 선행 조건이던 "Windows GNS3에 cEOS 이미지 등
 - [ ] 호스트 RAM 32GB 증설 (A5 이전까지)
 - [ ] GNS3 네이티브 콘솔 근본 해결 또는 workaround 공식화
 - [ ] (습관) GNS3 종료 시 "노드 Stop 전체 → File→Quit → VM `sudo shutdown -h now`" 순서 준수
+
+---
+
+## 2026-07-24 — ★ Ansible 자동화 PoC 성공 (A3 착수 전 선행 검증)
+
+### 결정
+12노드 본구축에 들어가기 전에 **cEOS 1노드로 "Ansible이 실제로 붙고 설정을 바꾸는가"를 먼저 검증**했다.
+"가장 위험한 가정을 가장 먼저 깬다"는 PoC 원칙. 결과: **전 항목 통과.** 이제 되돌릴 위험 없이 A3·Track B로 진행 가능.
+
+### 왜 지금, 왜 이 순서
+- 12대를 수동으로 다 세운 뒤 Track B에서 "SSH가 안 닿는다 / 컨테이너라 모듈이 안 먹는다"를 발견하면 되돌리는 비용이 크다.
+- 검증한 위험 3가지: ① WSL→VM→컨테이너 SSH 도달성 ② `arista.eos` 모듈이 cEOS-lab(실장비 아님)에서 동작하는가 ③ `write`한 설정의 영구성.
+
+### 핵심 설계 판단 — OOB(Management0) 관리망
+- cEOS 컨테이너의 `eth0`은 `MGMT_INTF=eth0` 매핑으로 **`Management0`**이 된다. 데이터 포트(`Ethernet1`~)와 겹치지 않아 **어댑터0이 비어 있어** 그대로 관리망으로 쓸 수 있다.
+- **in-band(VLAN 99) 대신 OOB 채택**: A4 장애 테스트에서 데이터 링크를 죽여도 관리 접속이 살아있어야 config를 걷을 수 있다. in-band면 장애 중 접속이 같이 끊긴다.
+- 관리망 대역 = **GNS3 VM host-only(`192.168.56.0/24`)**. 라우팅·NAT 불필요. 장비 고정 IP는 **`.11~.23`** (`.101~`은 VirtualBox DHCP 풀이라 충돌 회피).
+
+### 하드하게 얻은 교훈 3가지
+1. **VirtualBox host-only 어댑터는 promiscuous mode = "모두 허용"이 필수.**
+   기본값은 어댑터 본래 MAC만 통과시켜, GNS3 VM 뒤에 숨은 컨테이너(다른 MAC)의 프레임을 버린다.
+   증상: `Destination Host Unreachable`(ARP 무응답). Windows→VM(.102)은 되는데 Windows→컨테이너(.11)만 안 되면 이것.
+2. **VM→컨테이너 ping은 구조상 실패할 수 있다(오답 아님).** GNS3 ubridge가 컨테이너 응답을 VM 자기 커널이 아니라 바깥(Windows)으로 내보내기 때문. **도달성 판단 기준은 VM이 아니라 Windows/WSL로 삼아야 한다.**
+3. **cEOS는 SSH `password` 인증을 거부하고 `keyboard-interactive`만 허용한다.**
+   → Ansible 전송 라이브러리를 **paramiko가 아니라 `ansible-pylibssh`(libssh)**로 써야 한다. paramiko는 keyboard-interactive 자동 처리 불가.
+   - 부수 교훈: 손으로 친 비번은 화면에 안 보여 오타를 못 잡는다. 자동화가 오히려 자격증명을 정확하게 강제한다(비번 `Lab0nly` vs `Lab0nly!` 불일치를 Ansible이 잡아냄).
+
+### 검증 결과 (통과)
+- **PoC-1 접속**: `eos_facts` 수집 성공(version 4.36.1F, serial, 메모리) + `show running-config` 성공 → **become(enable) 동작 확인**. `ok=4 failed=0`.
+- **PoC-2 설정**: 선언형 `eos_vlans`로 VLAN 999 투입 → **재실행 시 `changed=0`(멱등성 증명)** → `--check --diff` 드라이런 안전성 → `state=deleted` 원복 → `configs/backups/`에 before/after 회수. 전부 성공.
+- **멱등성(`changed=0`)이 PoC의 핵심 증거**: "명령 실행"이 아니라 "상태 선언"이라는 자동화 본질을 입증.
+
+### 산출물
+- `ansible/ansible.cfg` — network_cli 타임아웃 상향, libssh 사용 근거 주석. `/mnt/c`가 world-writable이라 `export ANSIBLE_CONFIG=$PWD/ansible.cfg` 필요.
+- `ansible/inventory/poc.yml`, `inventory/group_vars/ceos.yml` — network_cli + `become: enable`, 자격증명은 환경변수(`CEOS_USER`/`CEOS_PW`) 주입(커밋 금지).
+- `ansible/playbooks/poc-01-connect.yml`, `poc-02-config.yml`.
+- `docs/runbook/ansible-poc.md` — OOB 근거, 주소 배분(DHCP 풀 회피), 도달성 사다리, 실패 대응표, WSL 메모리 상한.
+
+### 다음 액션
+- [ ] **baseline config 13개의 `VTY-MGMT` ACL에 OOB 대역 추가** — 현재 `10.1.99.0/26` 등만 허용해 Ansible이 SSH에서 거부된다. `5 permit ip 192.168.56.0/24 any` 추가 필요. **본구축 전 필수.**
+- [ ] `design/interface-map.md`에 Management0 = OOB 관리망 + 노드별 관리 IP(`.11~.23`) 표 확정.
+- [ ] `inventory/production.yml` 작성(core/dist/access/edge/branch 그룹).
+- [ ] baseline config → Jinja2 템플릿 분해(B2 Day-0 프로비저닝).
+- [ ] (이월) 404 원인 규명, `topology.md`·`security-design.md` 잔여 Cisco 용어 정리, 호스트 RAM 32GB 증설.

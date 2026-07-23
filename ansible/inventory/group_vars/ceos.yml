@@ -1,0 +1,19 @@
+---
+# Arista cEOS 공통 접속 변수.
+#
+# ★ 자격증명은 커밋하지 않는다 (CLAUDE.md 민감정보 규칙).
+#   PoC 단계에서는 환경변수로 주입하고, Track B 본작업에서 ansible-vault로 전환한다.
+#     $ export CEOS_USER=netadmin
+#     $ export CEOS_PW='Lab0nly!'
+#   아래 default() 값은 랩 격리 환경 전용 placeholder다.
+
+ansible_connection:   ansible.netcommon.network_cli
+ansible_network_os:   arista.eos.eos
+
+ansible_user:         "{{ lookup('env', 'CEOS_USER') | default('netadmin', true) }}"
+ansible_password:     "{{ lookup('env', 'CEOS_PW')   | default('Lab0nly!', true) }}"
+
+# EOS의 특권모드 진입은 become_method: enable 로 표현한다.
+ansible_become:          true
+ansible_become_method:   enable
+ansible_become_password: "{{ ansible_password }}"

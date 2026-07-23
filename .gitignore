@@ -10,6 +10,9 @@ __pycache__/
 venv/
 *.log
 
+# PoC/실행 산출물 — 매 실행 덮어써지는 임시 백업. 장비 secret 해시 포함 가능.
+configs/backups/*.cfg
+
 # === GNS3 임시/대용량 파일 ===
 # GNS3 프로젝트 export(.gns3project)나 다이어그램은 topology/에 선별 커밋.
 # 아래 확장자·폴더는 용량이 크거나 재생성 가능하므로 제외.

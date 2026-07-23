@@ -1,0 +1,15 @@
+---
+# Track B PoC 전용 인벤토리 — cEOS 1~2노드로 "Ansible이 실제로 붙는가"만 검증한다.
+# 본 구축용 인벤토리(inventory/production.yml)는 PoC 통과 후 별도 작성.
+#
+# ansible_host = OOB 관리망(Management0) 주소.
+#   GNS3 VM host-only 대역을 그대로 쓴다. 실제 대역은 아래로 확인:
+#     (GNS3 VM) $ ip -4 addr show | grep 'inet 192.168'
+all:
+  children:
+    ceos:
+      hosts:
+        poc-sw01:
+          ansible_host: 192.168.56.11
+        # poc-sw02:
+        #   ansible_host: 192.168.56.12

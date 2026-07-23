@@ -1,0 +1,38 @@
+---
+# PoC 1단계 — "붙는가?"
+#   검증 대상: SSH 도달성 / 로그인 / enable(become) / arista.eos 모듈 동작
+#   여기서 실패하면 config 자동화는 시작조차 못 한다. 반드시 먼저 통과시킨다.
+#
+#   실행: ansible-playbook playbooks/poc-01-connect.yml -v
+
+- name: "PoC-1 cEOS 접속 검증"
+  hosts: ceos
+  gather_facts: false          # 네트워크 장비에 setup 모듈은 동작하지 않는다
+
+  tasks:
+    - name: EOS facts 수집 (하드웨어·버전·인터페이스)
+      arista.eos.eos_facts:
+        gather_subset:
+          - hardware
+          - config
+      register: facts_result
+
+    - name: 수집 결과 요약
+      ansible.builtin.debug:
+        msg:
+          - "hostname : {{ ansible_net_hostname | default('N/A') }}"
+          - "model    : {{ ansible_net_model    | default('N/A') }}"
+          - "version  : {{ ansible_net_version  | default('N/A') }}"
+          - "serial   : {{ ansible_net_serialnum | default('N/A') }}"
+
+    - name: 특권모드(enable)가 실제로 먹히는지 확인
+      # show running-config 는 특권모드에서만 전문이 보인다.
+      # become 이 동작하지 않으면 여기서 실패한다.
+      arista.eos.eos_command:
+        commands:
+          - show running-config | include hostname
+      register: privcheck
+
+    - name: 특권모드 확인 결과
+      ansible.builtin.debug:
+        var: privcheck.stdout_lines
