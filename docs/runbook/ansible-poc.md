@@ -100,8 +100,8 @@ configure terminal
 !
 hostname poc-sw01
 !
-username netadmin privilege 15 role network-admin secret Lab0nly!
-enable secret Lab0nly!
+username netadmin privilege 15 role network-admin secret qwe123
+enable secret qwe123
 !
 interface Management0
    no shutdown
@@ -179,7 +179,7 @@ swap=2GB
 ```bash
 cd ansible
 export CEOS_USER=netadmin
-export CEOS_PW='Lab0nly!'
+export CEOS_PW='qwe123'
 
 # ① 붙는가
 ansible-playbook playbooks/poc-01-connect.yml -v

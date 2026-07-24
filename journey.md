@@ -63,7 +63,7 @@ CCNA 학습(2,688줄 정리) 및 Python 자동화(infraops_toolkit) 경험 보�
 ## 2026-07-18 — Phase A1 완료 (요구사항·논리 설계)
 
 ### 확정 결정
-1. **회사/규모**: 한빛정밀(가칭), 500명. 본사(서울) 340 + BR1(부산) 100 + BR2(대전) 60.
+1. **회사/규모**: KHTECH(가칭), 500명. 본사(서울) 340 + BR1(부산) 100 + BR2(대전) 60.
 2. **VLAN 설계**: 사람 부서 6(PROD/SALES/DEV/GA/HR-FIN/EXEC) + 인프라 3(SERVER/MGMT/GUEST).
    - **인사·재무(HR-FIN)를 민감정보 VLAN으로 분리**(방식 B) → A2 ACL 격리 명분.
 3. **IP 주소 설계(VLSM, 방식 A)**: 사이트별 /16(`10.1`=HQ, `10.2`=BR1, `10.3`=BR2, `10.255`=인프라).
@@ -137,7 +137,7 @@ IOL 이미지 종류는 미확인 → **표준 가정(L2 이미지=스위치, L3
      `INTERNET-IN`(anti-spoofing+공개서비스), `DMZ-IN`(내부 pivot 차단), `VTY-MGMT`(SSH 소스 제한).
    - **A4 이월**: SERVER 아웃바운드 제한·정밀 stateful은 reflexive/ZBF 필요(문서화됨).
 4. **DHCP**: user SVI/지사에 `ip helper-address 10.1.100.10`(서버팜) — 서버 노드는 구축 시 세팅(미구성 시 단말 static).
-5. **하드닝 공통**: SSH v2 전용, `no ip http server`, VTY ACL, exec-timeout, 배너. 자격증명은 랩 placeholder(`Lab0nly!`), Track B에서 vault 대체.
+5. **하드닝 공통**: SSH v2 전용, `no ip http server`, VTY ACL, exec-timeout, 배너. 자격증명은 랩 placeholder(`qwe123`), Track B에서 vault 대체.
 
 ### 산출물
 - `design/interface-map.md` (신규) — 포트맵·배선표(21링크)
@@ -312,7 +312,7 @@ M1 마이그레이션의 선행 조건이던 "Windows GNS3에 cEOS 이미지 등
 2. **VM→컨테이너 ping은 구조상 실패할 수 있다(오답 아님).** GNS3 ubridge가 컨테이너 응답을 VM 자기 커널이 아니라 바깥(Windows)으로 내보내기 때문. **도달성 판단 기준은 VM이 아니라 Windows/WSL로 삼아야 한다.**
 3. **cEOS는 SSH `password` 인증을 거부하고 `keyboard-interactive`만 허용한다.**
    → Ansible 전송 라이브러리를 **paramiko가 아니라 `ansible-pylibssh`(libssh)**로 써야 한다. paramiko는 keyboard-interactive 자동 처리 불가.
-   - 부수 교훈: 손으로 친 비번은 화면에 안 보여 오타를 못 잡는다. 자동화가 오히려 자격증명을 정확하게 강제한다(비번 `Lab0nly` vs `Lab0nly!` 불일치를 Ansible이 잡아냄).
+   - 부수 교훈: 손으로 친 비번은 화면에 안 보여 오타를 못 잡는다. 자동화가 오히려 자격증명을 정확하게 강제한다(당시 비번의 끝 특수문자 `!` 유무 불일치를 Ansible이 잡아냄).
 
 ### 검증 결과 (통과)
 - **PoC-1 접속**: `eos_facts` 수집 성공(version 4.36.1F, serial, 메모리) + `show running-config` 성공 → **become(enable) 동작 확인**. `ok=4 failed=0`.

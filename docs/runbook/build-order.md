@@ -81,7 +81,7 @@
 2. **스모크 체크**:
    - `show port-channel summary` — Po1 활성, 멤버 2개 bundled.
    - `show ip ospf neighbor` — DIST↔CORE FULL(각 2개).
-   - **`show spanning-tree mst configuration`** — 양쪽의 리전 name(`HANBIT`)·revision(`1`)·
+   - **`show spanning-tree mst configuration`** — 양쪽의 리전 name(`KHTECH`)·revision(`1`)·
      instance 매핑이 **완전히 동일**한지 확인. ★가장 흔한 실수 지점
    - `show spanning-tree mst 1` — DIST01이 root. `mst 2` → DIST02가 root.
    - **`show vrrp brief`** — VLAN별 Master/Backup이 설계대로

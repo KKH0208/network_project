@@ -47,11 +47,11 @@
 - **`ip routing`**: EOS는 IP 라우팅이 **기본 비활성**. L3 장비(Core/Dist/Edge/지사RTR)는 반드시 명시.
   순수 L2 장비(Access/지사SW)에는 넣지 않는다.
 - **OSPF**: process 1, router-id = Loopback0. /30 링크는 `ip ospf network point-to-point`(DR/BDR 생략, 수렴↑).
-- **MST 리전**: name `HANBIT` / revision `1` / instance 매핑이 **본사 5대(DIST01·02, ACC01~03)에서 완전히 동일**해야 한다.
+- **MST 리전**: name `KHTECH` / revision `1` / instance 매핑이 **본사 5대(DIST01·02, ACC01~03)에서 완전히 동일**해야 한다.
   한 글자라도 다르면 서로 다른 리전으로 인식되어 부하분산이 깨진다. → `show spanning-tree mst configuration`으로 검증.
 - **자격증명(중요)**: 아래 값은 **랩 전용 placeholder**다. 실운영·공개 저장소 금지.
   Track B에서 `ansible-vault`/환경변수로 대체한다. (CLAUDE.md 민감정보 규칙)
-  - `username netadmin` / `enable secret` = `Lab0nly!` (랩 격리 GNS3 전용)
+  - `username netadmin` / `enable secret` = `qwe123` (랩 격리 GNS3 전용)
   - Ansible 접속 계정도 동일 `netadmin` 사용 예정.
 
 ## 붙여넣기 전 주의

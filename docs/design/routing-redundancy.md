@@ -75,7 +75,7 @@
 
 ### STP — MSTP (802.1s), 2 인스턴스
 - 모드: `spanning-tree mode mstp` (EOS 기본값).
-- 리전: name `HANBIT`, revision `1`. **모든 스위치에서 완전히 동일해야 함**(불일치 시 서로 다른 리전으로 인식).
+- 리전: name `KHTECH`, revision `1`. **모든 스위치에서 완전히 동일해야 함**(불일치 시 서로 다른 리전으로 인식).
 - 인스턴스 매핑: `instance 1 → vlan 10,20,30,40,99` / `instance 2 → vlan 45,50,100,666`
 - Root: DIST01이 instance 1에 priority `8192`(root), instance 2에 `16384`(secondary). DIST02는 반대.
 - Access 단말 포트: `spanning-tree portfast` + `spanning-tree bpduguard enable`.
