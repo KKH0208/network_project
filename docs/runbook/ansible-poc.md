@@ -63,17 +63,32 @@ ansible --version && ansible-galaxy collection list arista.eos
 
 ## 2. GNS3 — 관리망 배선
 
-1. GNS3 VM의 host-only 인터페이스 이름과 대역을 확인한다.
-   ```bash
-   # GNS3 VM에서
-   ip -4 addr show | grep -E 'inet |^[0-9]'
-   ```
-   → `eth1`이 `192.168.56.x`라면 그것이 host-only.
+> **★★ 가장 중요 — Cloud를 VM 주력 인터페이스에 물리지 말 것.**
+> Cloud를 VM의 관리 IP가 붙은 인터페이스(예: `.102`가 달린 그것)에 바인딩하면,
+> VM 커널과 ubridge가 같은 인터페이스를 두고 경합해 **재시작 시 배선(veth/ubridge)이 안 서서
+> 통신이 두절**된다(2026-07-24 troubleshooting 참조 — 하루 종일 잡은 문제).
+> 반드시 **배선 전용 host-only 어댑터를 따로 추가**해서 그것에 Cloud를 물린다.
 
-2. GNS3 캔버스에 **Cloud** 노드를 놓고, 위에서 확인한 인터페이스(`eth1`)에 바인딩한다.
-3. cEOS 노드의 **어댑터0(`eth0` = `Management0`)** 을 Cloud에 연결한다.
+**0. (선행) VM에 배선 전용 host-only 어댑터 추가** — VirtualBox에서
+- GNS3 VM 종료 → 설정 → 네트워크 → 빈 어댑터 하나를 **호스트 전용 어댑터**로 연결
+  (관리용과 **같은** `VirtualBox Host-Only Ethernet Adapter` = 같은 `192.168.56.0/24` 대역)
+- **고급 → 무차별 모드 → 모두 허용** (컨테이너의 다른 MAC 프레임을 통과시키기 위해 필수)
+- VM 부팅 후 새 인터페이스 이름 확인:
+  ```bash
+  ip -br link show          # 관리용(eth0, .102 달림) 외에 IP 없는 새 인터페이스(예: eth2)
+  ```
+  → **IP가 없는** 그 새 인터페이스(예 `eth2`)가 Cloud 전용이다.
+
+1. GNS3 캔버스에 **Cloud** 노드를 놓고, **0에서 추가한 배선 전용 인터페이스(예 `eth2`)** 에 바인딩한다.
+   - ⚠️ 관리 IP(`.102`)가 달린 인터페이스(eth0)에 물리지 말 것.
+2. cEOS 노드의 **어댑터0(`eth0` = `Management0`)** 을 Cloud에 연결한다.
    - 노드 템플릿의 adapter 수가 부족하면 늘린다. 데이터 포트는 `Ethernet1`(어댑터1)부터다.
-4. 노드 Start → **1~2분 대기** → `docker exec -it <id> Cli`
+3. 노드 Start → **1~2분 대기** → `docker exec -it <id> Cli`
+
+> **재시작 후 통신이 끊기면** (컨테이너 running·Management0 up/up인데 ping 안 됨):
+> ① 컨테이너에서 egress 확인 `ceos64-3# ping 192.168.56.102` → `100% loss`면 배선 격리.
+> ② `ip -br link show`(VM)에 `veth`가 없으면 배선 안 선 것. → 컨테이너 전체 제거 후 노드 재생성.
+> ③ 그래도 반복되면 위 "전용 어댑터 분리"가 됐는지 재확인. 상세는 troubleshooting.md 2026-07-24.
 
 ---
 

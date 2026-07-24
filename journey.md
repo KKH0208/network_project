@@ -331,3 +331,25 @@ M1 마이그레이션의 선행 조건이던 "Windows GNS3에 cEOS 이미지 등
 - [ ] `inventory/production.yml` 작성(core/dist/access/edge/branch 그룹).
 - [ ] baseline config → Jinja2 템플릿 분해(B2 Day-0 프로비저닝).
 - [ ] (이월) 404 원인 규명, `topology.md`·`security-design.md` 잔여 Cisco 용어 정리, 호스트 RAM 32GB 증설.
+
+---
+
+## 2026-07-24 — OOB 관리망 배선 트러블슈팅: Cloud를 전용 host-only 어댑터로 분리
+
+PoC 성공 다음 날, GNS3/VM 재시작 후 **관리망 통신이 전면 두절**. 하루 종일 잡아 근본 원인·해결 확정.
+
+- **증상**: 노드 running·`Management0` up/up·promiscuous 유지인데 Windows/WSL→장비(.11) 불통.
+  VM(.102)은 닿으므로 host-only 망은 정상, **컨테이너만 격리**. 도중 404·유령 링크 동반.
+- **진단**: 컨테이너 egress ping(`ceos64-3# ping .102`)=`100% loss` → `ip -br link show`(VM)에 **veth 없음**
+  → 컨테이너 내부엔 eth0~3 정상 주입(LOWER_UP) → **host 쪽 veth↔ubridge↔eth0 구간이 안 섬**으로 확정.
+- **원인**: Cloud를 **VM 주력 인터페이스 eth0(관리 IP .102 + 컨트롤러 3080 겸용)** 에 바인딩 → VM 커널과
+  ubridge가 eth0을 두고 경합, 재시작 시 배선 미형성. 전날 성공은 우연.
+- **해결(근본)**: VirtualBox에 **host-only 어댑터 추가(eth2, 무차별 모드=모두 허용)** → Cloud를 eth2에 재바인딩.
+  배선 전용 인터페이스 분리로 정상화. **클린 리셋(컨테이너 제거+VM 재부팅)만으로는 해결 안 됨** — 어댑터 분리가 핵심.
+- **문서화**: `troubleshooting.md`(2026-07-24 상세), `ansible-poc.md §2`(배선 절차를 전용 어댑터 방식으로 개정).
+- **교훈**: ① GNS3 Cloud는 VM 관리 인터페이스에 물리지 말 것(전용 어댑터 정석) ② 진단 기준은 VM→컨테이너가
+  아니라 **컨테이너 egress ping** ③ 404/409/유령 링크/veth 없음은 "GUI 기억 ≠ 서버 실제"의 한 뿌리.
+
+### 다음 액션
+- [ ] **재시작 내구성 검증** — 이 어댑터 분리 구성이 GNS3/VM 재시작 후에도 배선이 유지되는지 확인(원래 문제가 "재시작하면 깨짐"이었으므로 최소 1회 재시작 후 통신 재확인). 유지되면 이 구성을 본구축 표준으로 확정.
+- [ ] 위 검증 통과 후 A3 본구축 재개 + baseline 13개 VTY-MGMT ACL에 OOB 대역(`192.168.56.0/24`) 추가.

@@ -152,4 +152,25 @@
 
 > `/mnt/flash`가 Additional directories에 등록되어 있어야 `write`한 설정이 컨테이너 재생성 후에도 살아남는다. (`findmnt /mnt/flash`로 컨테이너 안에서 검증 가능)
 
+### 2026-07-24 — ★GNS3 재시작 후 관리망 통신 두절: Cloud를 VM 주력 인터페이스에 물린 게 원인 → 배선 전용 host-only 어댑터 분리로 해결
+
+- **배경**: Ansible PoC용 OOB 관리망(cEOS `Management0` → GNS3 Cloud → VM host-only `192.168.56.0/24`). 전날은 정상 동작(WSL→장비 SSH·Ansible 성공)했으나, GNS3/VM을 껐다 켠 뒤 **관리망 통신이 통째로 끊김**.
+- **증상**:
+  - 노드는 `running`, `show ip interface brief`에서 `Management0 192.168.56.11/24` **up/up**, promiscuous mode도 "모두 허용" 유지 — **다 정상처럼 보이는데** ping이 안 됨.
+  - Windows/WSL → 장비(.11) `Destination Host Unreachable`(ARP 무응답). 단, Windows/WSL → VM(.102)은 정상 → **host-only 망 자체는 멀쩡, 컨테이너만 격리**.
+  - 도중에 404(`No such container: <id>`), 유령 링크(`Link ID ... doesn't exist`) 동반.
+- **진단 과정 (좁혀간 순서)**:
+  1. **위치별 ping으로 격리**: VM→장비는 원래 ubridge 구조상 실패할 수 있어(컨테이너 응답이 VM 커널이 아닌 바깥으로 나감) 판단 기준이 못 됨. **컨테이너에서 바깥으로 나가는 ping**(`ceos64-3# ping 192.168.56.102`)을 기준으로 삼음 → `100% loss` = **컨테이너 egress 격리 확정**.
+  2. `ip -br link show`(VM) → **veth 인터페이스가 하나도 없음**. 배선꾼(ubridge)은 떠 있는데 이을 가상선이 없는 상태.
+  3. `docker exec <id> ip -br link show`(컨테이너 내부) → `eth0`(=Management0)~`eth3`가 **정상 주입돼 있고 LOWER_UP**. → **컨테이너 쪽 배선은 정상, host 쪽 veth↔ubridge↔eth0 구간이 안 섬**으로 확정.
+  4. 링크 삭제·재연결, 컨테이너 전체 제거(`docker rm -f`) 후 클린 리셋(File→Quit로 VM 정상 종료 → 재부팅) → **그래도 재발**. 클린 리셋만으로는 부족.
+- **원인**: GNS3 Cloud를 **VM의 주력 인터페이스 `eth0`(관리 IP `.102` + GNS3 컨트롤러 3080 접속을 겸하는 인터페이스)** 에 바인딩한 구성. VM 커널과 ubridge가 같은 eth0을 두고 경합해, 재시작 시 컨테이너 배선(veth 주입 + ubridge 브리지)이 안 서는 경우가 생김. 전날 성공은 우연히 순서가 맞았던 것.
+- **해결(근본)**: VirtualBox → GNS3 VM 설정 → 네트워크에 **host-only 어댑터를 하나 더 추가(→ `eth2`)** 하고 **무차별 모드=모두 허용**, GNS3에서 Cloud를 **eth0이 아니라 이 전용 eth2에 재바인딩**. 배선 전용 인터페이스를 분리하니 겸용 충돌이 사라져 정상화(컨테이너→.102, Windows/WSL→.11 전부 성공).
+  - **주의**: 클린 리셋(컨테이너 제거+VM 재부팅)만으로는 해결 안 됨 — 어댑터 분리가 실제 해결책이었음.
+- **배운 점**:
+  - **GNS3 Cloud는 VM 주력/관리 인터페이스에 물리지 말 것.** 배선 전용 host-only 어댑터를 따로 두는 게 정석(관리망과 랩 배선망 분리). 재시작 내구성이 여기서 갈림.
+  - **"살아있어 보이는 것 ≠ 실제로 동작하는 것"의 반복 사례.** 컨테이너 running·Management0 up/up·promiscuous 유지 — 표면은 다 정상인데 실제 L2 경로는 끊겨 있었음. 앞선 "docker ps running ≠ EOS 준비 완료"와 같은 계열.
+  - **진단 기준점을 올바로 잡기.** VM→컨테이너 ping은 구조상 실패할 수 있어 오답을 유발함. **컨테이너에서 바깥으로 나가는 ping(egress)** 을 기준으로 삼아야 "배선이 끊긴 것"이 명확히 드러남.
+  - **404/409/유령 링크/veth 없음은 전부 "GUI(컨트롤러) 기억 ≠ 서버 실제 상태"라는 한 뿌리**의 다른 증상. (참고: 이 환경은 종료 시 컨테이너를 삭제하고 시작 시 새 ID로 재생성함 — 위 07-23 409 항목의 "Exited 재사용" 서술과 다름. 컨테이너 생명주기는 환경 설정에 따라 다를 수 있으니 실제 `docker ps -a`로 확인할 것.)
+
 <!-- 이후 항목을 위 템플릿으로 추가 -->
