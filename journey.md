@@ -353,3 +353,25 @@ PoC 성공 다음 날, GNS3/VM 재시작 후 **관리망 통신이 전면 두절
 ### 다음 액션
 - [ ] **재시작 내구성 검증** — 이 어댑터 분리 구성이 GNS3/VM 재시작 후에도 배선이 유지되는지 확인(원래 문제가 "재시작하면 깨짐"이었으므로 최소 1회 재시작 후 통신 재확인). 유지되면 이 구성을 본구축 표준으로 확정.
 - [ ] 위 검증 통과 후 A3 본구축 재개 + baseline 13개 VTY-MGMT ACL에 OOB 대역(`192.168.56.0/24`) 추가.
+
+---
+
+## 2026-07-25 — OOB 관리망 확정: 재시작 내구성 검증 + baseline 13개 Management0/ACL 반영
+
+- **재시작 내구성 검증 완료(사용자 확인)**: 전용 host-only 어댑터(eth2) 분리 구성이 GNS3/VM 재시작 후에도
+  배선 유지됨을 확인. → 이 구성을 본구축 표준으로 확정. (원래 문제였던 "재시작 시 통신 두절" 해소)
+- **baseline config 12개 전면 반영**:
+  - `VTY-MGMT` ACL에 시퀀스 `5 permit ip 192.168.56.0/24 any` 추가 — OOB 대역 허용(없으면 Ansible이 SSH 거부).
+  - `interface Management0` 블록 추가 — 장비별 고정 IP `.11~.22/24`.
+- **관리 IP 배정 규칙**: L3 장비는 Loopback0 마지막 옥텟 + 10(CORE01 .1→.11 … BR2-RTR .7→.17),
+  L2 스위치는 `.18~.22` 순차. `interface-map.md`에 OOB 관리망 절로 표 확정.
+- **설계 근거**: Management0은 기본 VRF에 두고 OSPF 미광고(`passive-interface default`로 자동 격리) →
+  관리 트래픽이 데이터 라우팅과 분리. ACL 소스로 `/24` 전체를 연 이유는 WSL→Windows NAT로 출발지가
+  `192.168.56.1`처럼 보이는 등 정확한 소스가 환경별로 달라, 관리 대역 전체를 여는 게 안정적(랩 관례).
+
+### 다음 액션
+- [ ] `ansible/inventory/production.yml` 작성 — 역할별 그룹(core/dist/access/edge/branch),
+      각 host의 `ansible_host` = 위 Management0 IP(.11~.22).
+- [ ] A3 본구축 착수 — 백본(Core·Dist·Edge) → Access → 지사 순, 구간별 구동(동시 상한 ~9노드).
+- [ ] baseline config를 Jinja2 템플릿으로 분해(B2 Day-0 프로비저닝).
+- [ ] (이월) `topology.md`·`security-design.md` 잔여 Cisco 용어 정리, 호스트 RAM 32GB 증설.

@@ -41,6 +41,9 @@
 ## 공통 규칙
 - **인터페이스 번호**: `docs/design/interface-map.md` 기준. `Et1` = `Ethernet1`.
   - `Ethernet0`은 없다. 컨테이너 `eth0`은 `Management0`으로 매핑되고 데이터 포트는 `Ethernet1`부터.
+- **OOB 관리(Management0)**: 각 장비는 `Management0`에 `192.168.56.11~.22/24`(장비별 고정)를 갖는다.
+  Ansible 컨트롤러(WSL)가 이 OOB 대역에서 SSH 접속하며, `VTY-MGMT` ACL이 시퀀스 `5`로 이 대역을 허용한다.
+  노드별 IP 배정·GNS3 배선(전용 host-only 어댑터)은 `interface-map.md`의 OOB 관리망 절 참조.
 - **`ip routing`**: EOS는 IP 라우팅이 **기본 비활성**. L3 장비(Core/Dist/Edge/지사RTR)는 반드시 명시.
   순수 L2 장비(Access/지사SW)에는 넣지 않는다.
 - **OSPF**: process 1, router-id = Loopback0. /30 링크는 `ip ospf network point-to-point`(DR/BDR 생략, 수렴↑).
