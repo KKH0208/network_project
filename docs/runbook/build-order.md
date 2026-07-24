@@ -17,8 +17,16 @@
    - Adapters = **9** (데이터 포트 8 + 관리 1)
    - Start command = cEOS 부팅 파라미터 (`/sbin/init systemd.setenv=...`)
    - **Additional directories = `/mnt/flash`** ← 없으면 `write`한 설정이 컨테이너 재생성 시 소실됨
-3. **배선**: `docs/design/interface-map.md` §배선 요약(21개 링크)대로 연결.
+3. **데이터 배선**: `docs/design/interface-map.md` §배선 요약(21개 링크)대로 연결.
    - cEOS는 평면 넘버링(`Ethernet1`~). `Ethernet0`은 없고 `Management0`으로 매핑됨.
+4. **OOB 관리망 배선** (Ansible 접속용 — `interface-map.md` OOB 관리망 절 참조):
+   - VirtualBox에 **배선 전용 host-only 어댑터**(예 `eth2`, 무차별 모드=모두 허용)를 추가하고,
+     GNS3 **Cloud** 노드를 그 인터페이스에 바인딩한다. ★VM 주력 어댑터(eth0)에 물리지 말 것
+     (재시작 시 배선 두절 — `troubleshooting.md` 2026-07-24).
+   - **각 노드의 어댑터0(`eth0`=`Management0`)** 을 이 Cloud에 연결. baseline에 이미 노드별
+     `Management0` IP(`192.168.56.11~.22`)가 들어 있어, config 적용 후 WSL에서 SSH·Ansible 접속이 된다.
+   - A3 구축·검증 자체는 `docker exec Cli`로도 가능하므로, OOB 배선은 **Track B 착수 전까지 갖추면 된다**
+     (백본만 먼저 붙여 접속 확인 후 확장 권장).
 
 ### 0-2. ★ 리소스 제약에 따른 구간별 구동
 현재 GNS3 VM 동시 구동 상한은 **약 9노드**다(노드당 RAM 약 1.1GB, 실측). 12노드 전체 동시 구동은
