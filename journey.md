@@ -375,3 +375,24 @@ PoC 성공 다음 날, GNS3/VM 재시작 후 **관리망 통신이 전면 두절
 - [ ] A3 본구축 착수 — 백본(Core·Dist·Edge) → Access → 지사 순, 구간별 구동(동시 상한 ~9노드).
 - [ ] baseline config를 Jinja2 템플릿으로 분해(B2 Day-0 프로비저닝).
 - [ ] (이월) `topology.md`·`security-design.md` 잔여 Cisco 용어 정리, 호스트 RAM 32GB 증설.
+
+---
+
+## 2026-07-25 (진행중) — A3 백본 구축 착수 + 정체성 정리
+
+세션 마무리 시점 스냅샷. **A3 백본(CORE01/02+EDGE01) 구축을 시작**했고, 구축 중 실장비 검증으로 문법 오류 1건을 잡았다.
+
+### 이번 세션에 한 것
+- **정체성 정리**: 회사명 KHTECH, 도메인 `khtech.lab`, MST 리전명 `KHTECH`, 랩 비번 `qwe123`으로 전 파일 통일(커밋 `70fbd82`). 업종 프레이밍 제거(업종 무관).
+- **A3 실장비 검증 1건**: cEOS는 `enable secret`을 거부(`% Invalid input`) → **`enable password`**로 수정(커밋 `c80e1c3`). username의 `secret`은 EOS도 유효하므로 유지.
+- OOB 관리망(Management0 IP·ACL·전용 어댑터)·재시작 내구성은 앞 엔트리에서 확정 완료.
+
+### ★ 다음 재개 지점 (내일 이어서)
+- **HQ-CORE01 config 이어붙이기**: 인터페이스(Et1~Et4)까지 붙여넣음. **다음은 OSPF 섹션(`router ospf 1`, 약 50번째 줄)부터.** (해당 .cfg에 `! 여기까지 함` 마커 있음 — 미커밋 로컬 북마크)
+- 이어서 **CORE02 → EDGE01** 붙여넣기 → `write`.
+- 백본 스모크 체크: `show ip interface brief` / **`show ip ospf neighbor`(CORE↔CORE, CORE↔EDGE FULL)** / `show ip route ospf`.
+- 접속: `docker exec -it <id> Cli`, 비번 **qwe123**. 노드 Start 후 1~2분 대기.
+
+### 남은 실장비 검증 관문 (예상)
+- **VRRP 문법**(DIST01/02, 2단계): `vrrp 10 ipv4 ...`/`priority-level` 신형 기준 작성 — 구형이면 `vrrp 10 ip ...`/`priority`로.
+- **NAT 지원 여부**(EDGE01, 6단계): cEOS 미지원 가능 → build-order §6 대안 (A)/(B).
