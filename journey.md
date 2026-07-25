@@ -395,4 +395,67 @@ PoC 성공 다음 날, GNS3/VM 재시작 후 **관리망 통신이 전면 두절
 
 ### 남은 실장비 검증 관문 (예상)
 - **VRRP 문법**(DIST01/02, 2단계): `vrrp 10 ipv4 ...`/`priority-level` 신형 기준 작성 — 구형이면 `vrrp 10 ip ...`/`priority`로.
-- **NAT 지원 여부**(EDGE01, 6단계): cEOS 미지원 가능 → build-order §6 대안 (A)/(B).
+- **NAT 지원 여부**(EDGE01, 6단계): cEOS 미지원 가능 → build-order §6 대안 (A)/(B). → **2026-07-26 결론 확정, 아래 엔트리 참조**
+
+---
+
+## 2026-07-26 — ★확정: cEOS NAT 미지원 → GNS3 NAT 클라우드 위임 (대안 A 채택)
+
+### 무엇을 검증했나
+HQ-CORE01/02 OSPF 이어붙이기 완료 후 HQ-EDGE01 진행 중, `ip nat source dynamic access-list NAT-INSIDE overload`가
+`% Invalid input`으로 거부됨. `ip ?` 목록에 `nat` 서브커맨드 자체가 없는 것을 확인 — **문법 오류가 아니라
+cEOS-lab 이미지에 NAT 데이터플레인 에이전트가 아예 없다는 확정 증거**. Arista 공식 문서(`ip nat source dynamic
+access-list acl_name [pool pool_name | overload]`)와 우리가 쓴 문법이 정확히 일치했으므로 syntax 문제 가능성은 배제.
+
+### 결정 — (A) GNS3 NAT 클라우드에 위임 채택 (build-order.md에 예비돼 있던 대안)
+- EDGE01은 라우팅(OSPF ABR)·ACL만 담당. 실제 주소변환은 EDGE01 뒤에 연결된 GNS3 NAT 노드(`192.168.122.1`)가
+  시뮬레이션 바깥에서 처리.
+- *근거*: ① 노드 추가 없이 즉시 진행 가능(현재 9노드 상한에 여유 없음) ② "NAT를 장비에서 직접 구현"보다
+  "플랫폼 제약(cEOS NAT 미지원)을 파악하고 설계로 우회했다"는 스토리도 포트폴리오 관점에서 유효한 판단.
+- **기각한 대안 (B) VyOS/Linux NAT 전용 노드 추가**: NAT 시연 자체는 유지되나, 노드 1개·링크 1개·이미지 등록
+  비용 추가가 지금 리소스 제약(9노드 상한, RAM 32GB 증설 대기 중) 대비 이득이 적다고 판단.
+
+### 반영 완료
+- `configs/baseline/HQ-EDGE01.cfg`: `ip nat source ...` 라인 삭제, `NAT-INSIDE` ACL·static NAT 주석 블록 삭제
+  (더 이상 EDGE01이 참조하지 않는 죽은 설정이라 제거). 헤더·섹션 주석을 GNS3 위임 구조로 갱신.
+- `docs/runbook/build-order.md` §6: 대안 표를 "확정 사실 + 근거" 박스로 교체, 스모크 체크에서
+  `show ip nat translations` 항목 제거(EDGE01엔 NAT 상태 자체가 없음), 함정표 문구 갱신.
+
+### 다음 액션
+- [x] EDGE01 나머지 config(OSPF~end) 이어붙이기 → `write`.
+- [x] 백본(CORE01/02/EDGE01) 스모크 체크: `show ip ospf neighbor` FULL 확인 — **통과** (아래 엔트리 참조)
+- [ ] GNS3에서 EDGE01 `Ethernet3`를 NAT 노드/Cloud에 실제로 연결(진행 중 — GNS3 VM에 NAT 노드 배치까지 완료, 배선·검증 남음).
+- [ ] 이어서 Dist01/02 진행 — **VRRP 문법 검증**(다음 관문).
+
+---
+
+## 2026-07-26 (계속) — ★백본(CORE01/02/EDGE01) 구축 완료 + 실장비 검증 2건
+
+### 결과
+`show ip ospf neighbor` — CORE01(`10.255.0.1`)·CORE02(`10.255.0.2`) 모두 EDGE01과 **FULL** 인접.
+`show ip route ospf` — 서로 loopback·인접 링크 대역(`10.255.2.x/30`) 상호 학습 확인. **백본 스모크 체크 통과.**
+
+### 과정에서 잡은 실장비 함정 2건 (build-order.md 함정표에 반영 완료)
+1. **콘솔 붙여넣기 중 라인 드랍/뒤섞임** — 여러 줄을 한 번에 빠르게 붙여넣으면 `docker exec -it Cli` 콘솔이
+   처리 속도를 못 따라가 명령이 씹히거나 순서가 꼬임(CORE02 인터페이스 IP 뒤섞임, EDGE01 `router ospf 1`
+   진입 자체가 씹혀 인터페이스 모드에 갇힌 채 `network` 문 전체가 `% Invalid input`). → **인터페이스/섹션 단위로
+   끊어서 붙여넣고, 프롬프트가 기대한 모드로 바뀌었는지 확인 후 다음 블록 진행** 하는 걸 관례화.
+2. **ACL의 `remark`도 시퀀스 번호를 차지함** — 번호 생략하고 넣으면 자동배정(첫 줄이면 10)되는데, 바로 다음 줄에
+   명시적으로 `10 ...`을 치면 `% Error: Duplicate sequence number`. → `HQ-EDGE01.cfg`의 `INTERNET-IN`·`DMZ-IN`
+   ACL에 remark 전용 번호(5/25/55 등, 실제 규칙 사이 여유값) 명시적으로 부여해 재발 방지.
+
+### 미해결/경미한 이슈
+- EDGE01 `show running-config section ospf`에 `router-id 10.255.0.5` 명시 줄이 없음(CORE01엔 있음).
+  현재는 Loopback IP와 자동선택값이 우연히 일치해 동작에 문제 없으나, 일관성을 위해 다음 접속 때
+  `router ospf 1` → `router-id 10.255.0.5` 명시 입력 권장 (급하지 않음).
+
+### 다음 액션
+- [x] 백본 3대(CORE01/CORE02/EDGE01) 상호 `show ip ospf neighbor`/`show ip route ospf` 교차 검증 — **전부 FULL, O/O IA 정상.**
+- [x] GNS3 NAT 노드 ↔ EDGE01 Et3 배선 완료.
+- [ ] EDGE01 `router-id` 명시 설정 (사소, 여유 있을 때).
+- [ ] `configs/backups/`에 CORE01/CORE02/EDGE01 `show running-config` 백업 저장 → git commit. **(RAM 증설 대기 전 우선 수행 권장)**
+- [ ] **Dist01/02는 호스트 RAM 32GB 증설 후 착수** — 현재 가용 RAM ~2GB로 cEOS 신규 노드 기동 시 OOM 재발 위험(7/23 실측 기록 참조). VRRP 문법 검증이 다음 관문.
+
+### ★ 호스트 RAM 32GB 증설 발주 (2026-07-26)
+7/23에 미뤄뒀던 "동일 규격 DDR4-3200 8GB×2 추가" 증설을 발주함. 도착 후 장착·부팅 확인되면 Dist01/02부터 재개.
+백본 단계(9노드 상한 이내)는 증설 없이도 끝까지 완주함 — 애초 결정("토폴로지 축소 안 함, 증설 전까지 부분 구동")대로 진행된 것.

@@ -118,21 +118,25 @@
    - 지사 단말 → 본사 서버 ping(백홀 경로).
 
 ## 6. 인터넷 / NAT
+
+> ### ★ 확정(2026-07-26): cEOS NAT 미지원 → (A) GNS3 NAT 클라우드 위임
+> `HQ-EDGE01`에서 `ip nat source dynamic access-list NAT-INSIDE overload` 실장비 검증 결과
+> **`% Invalid input`** — `ip ?` 목록에 `nat` 서브커맨드 자체가 없음(문법 오류가 아니라 기능 자체 부재 확정).
+> Arista 공식 문서 문법(`ip nat source dynamic access-list acl_name [pool pool_name | overload]`)과
+> 우리가 쓴 문법이 동일했으므로, cEOS-lab 이미지에 NAT 데이터플레인 에이전트가 빠져있다고 결론.
+>
+> **채택: (A) GNS3 NAT 클라우드에 위임.** EDGE01은 라우팅/ACL만 담당하고, 실제 주소변환은 GNS3
+> NAT 노드(`192.168.122.1`)가 시뮬레이션 바깥에서 처리. `ip nat source ...` 설정 라인 삭제,
+> `ip route 0.0.0.0/0 192.168.122.1`·`INTERNET-IN` ACL은 그대로 유지.
+> *근거*: 노드 추가 없이(현재 9노드 상한 유지) 바로 진행 가능. "NAT를 장비에서 직접 구현"보다
+> "플랫폼 제약(cEOS NAT 미지원)을 파악하고 설계로 우회했다"는 스토리로 대체.
+> (B) VyOS/Linux NAT 전용 노드 추가는 노드 예산·이미지 등록 비용 대비 이득이 적어 기각.
+
 1. EDGE `Ethernet3`을 GNS3 **NAT 노드**(또는 Cloud)에 연결.
 2. **스모크 체크**:
    - `show ip route` — EDGE에 default(static), 내부 장비엔 OSPF external default(`default-information originate`).
-   - 내부 단말 → 외부 ping → `show ip nat translations`에 변환 엔트리.
+   - 내부 단말 → 외부 ping으로 인터넷 도달성 확인(변환은 GNS3가 처리하므로 `show ip nat translations` 확인 불가 — EDGE01엔 NAT 상태 자체가 없음).
    - GUEST 단말 → 인터넷 O, 내부 X 재확인.
-
-> ### ★ cEOS NAT 미지원 시 대응
-> cEOS는 리눅스 커널 포워딩을 쓰므로 실장비의 NAT가 그대로 동작하지 않을 수 있다.
-> `ip nat source dynamic ...`이 거부되거나 변환이 안 잡히면 아래로 전환한다.
-> **어느 쪽이든 OSPF ABR·스텁·default 주입 설계는 그대로 유지된다.**
->
-> | 대안 | 방법 | 영향 |
-> |---|---|---|
-> | (A) GNS3에 위임 | 인터넷 출구를 GNS3 NAT 클라우드 노드에 직접 연결, EDGE는 static default만 | 가장 간단. NAT 시연은 못 하지만 인터넷 도달성은 확보 |
-> | (B) 엣지 교체 | 엣지 자리에만 VyOS/Linux 컨테이너 배치 | NAT 시연 가능 + **멀티벤더 구성**이 되어 오히려 어필 요소 |
 
 ## 7. 마감 (config 백업)
 - 각 장비 `show running-config`를 `configs/backups/<장비명>-running.txt`로 저장 → git commit.
@@ -160,7 +164,8 @@
 | **MST 부하분산이 안 됨** | 리전 name/revision/VLAN 매핑 불일치 → 서로 다른 리전으로 인식 | `show spanning-tree mst configuration`을 **전 스위치에서 비교** |
 | VLAN 666의 VRRP가 설정 거부됨 | VRRP VRID는 8비트(1~255) | **VRID 66**으로 매핑(설계 확정 사항) |
 | 지사에 상세경로 잔뜩 | totally stubby 미적용 | ABR(EDGE) `area 0.0.0.1 stub no-summary`, 지사 `area 0.0.0.1 stub` 확인 |
-| 인터넷 안 됨 | NAT 미지원 or default 미주입 | 위 §6 대안 (A)/(B) 검토, `show ip route` default 확인 |
+| 인터넷 안 됨 | GNS3 NAT 클라우드 미연결 or default 미주입 | 위 §6 확정사항 확인, `show ip route` default 확인 |
+| ACL 입력 시 `Duplicate sequence number` | **`remark`도 시퀀스 번호를 차지함**(번호 생략 시 자동배정, 첫 줄이면 보통 10) → 다음에 명시적으로 `10 ...`을 치면 충돌 | remark에 **명시적 번호**를 미리 부여(예: 5, 25, 55 — 실제 규칙 사이 여유값). `show ip access-lists <이름>`으로 실제 배정된 번호 확인 후 `no <번호>`로 정리 |
 
 ### cEOS/GNS3 환경 관련
 | 증상 | 원인 | 조치 |
