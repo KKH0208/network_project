@@ -48,13 +48,17 @@
 - AAA(TACACS+/RADIUS), port-security, DHCP snooping, DAI, 802.1X.
 
 ## A3 구현 현황 (baseline config)
-매트릭스를 **SVI inbound(출발지 기준) ACL**로 구현 → 반환 트래픽을 깨지 않음. DIST01/02 동일 적용(HSRP failover 대비).
+매트릭스를 원래 **SVI inbound(출발지 기준) ACL**로 구현했으나(반환 트래픽 안 깨짐), **2026-07-29 실장비 검증에서
+cEOS-lab이 SVI에 `ip access-group`을 지원하지 않음이 확정**됨(같은 ACL을 라우티드 물리 포트에는 정상 적용 —
+SVI 한정 하드웨어 제약). DIST01/02 둘 다 전 VLAN의 SVI를 갖고 있어(VRRP) 부서간 트래픽이 Core를 거치지 않고
+같은 Dist 박스 안에서 SVI↔SVI로 로컬 라우팅될 수 있어, ACL을 Core 업링크로 옮기는 우회도 불충분.
+→ **모든 호스트 트래픽이 반드시 거치는 Access방향 trunk 포트(Et5/Et6/Et7)에 Port ACL로 이전**,
+기존 3개(USER-STD-IN/HRFIN-IN/GUEST-IN)를 규칙에 출발지 서브넷을 명시한 `DIST-ACCESS-IN` 하나로 통합.
+DIST01/02 동일 적용(VRRP failover 대비). 상세 근거는 `configs/baseline/HQ-DIST01.cfg` 해당 섹션 주석 참조.
 
 | 정책 | 구현 | 위치 |
 |---|---|---|
-| 일반부서 → HR-FIN·MGMT 차단 | `USER-STD-IN` | HQ-DIST0x Vlan 10/20/30/40/50 in |
-| HR-FIN → SERVER/DMZ/인터넷만(양방향 격리) | `HRFIN-IN` | HQ-DIST0x Vlan45 in |
-| GUEST → 인터넷만 | `GUEST-IN` | HQ-DIST0x Vlan666 in |
+| 일반부서 → HR-FIN·MGMT 차단, HR-FIN 양방향 격리, GUEST 인터넷만 | `DIST-ACCESS-IN` (통합) | HQ-DIST0x Et5/Et6/Et7 in |
 | 인터넷 인바운드 anti-spoofing + 공개서비스만 | `INTERNET-IN` | HQ-EDGE01 e0/2 in |
 | DMZ → 내부 차단(pivot 방지) | `DMZ-IN` | HQ-EDGE01 e0/3 in |
 | SSH 전용 + VTY 소스 제한 | `VTY-MGMT` | 전 장비 line vty |

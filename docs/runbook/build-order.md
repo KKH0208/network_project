@@ -88,6 +88,10 @@
      (10/20/30/40/99 = DIST01 Master, 45/50/100/666 = DIST02 Master).
      - **VLAN 666은 VRID 66**으로 조회해야 한다(VRRP VRID는 8비트라 666 불가).
    - `show ip route ospf` on CORE — 10.1.x SVI 서브넷 학습.
+   - **`show ip access-lists DIST-ACCESS-IN`** — `Configured/Active on Ingress: Et5-7`인지 확인.
+     ★SVI(Vlan10 등)에 `ip access-group`을 걸면 `% Unavailable command (not supported on
+     this hardware platform)`로 거부됨(cEOS-lab 하드웨어 제약, 2026-07-29 확정) — Et5~7 Port ACL로
+     구현돼 있어야 정상. 아래 함정표 참조.
 
 ## 3. Access (ACC01/02/03)
 1. `HQ-ACC01/02/03.cfg` 적용.
@@ -177,5 +181,7 @@
 | VM이 느리고 커널에 `rcu_preempt stall` | 컨테이너 내 rsyslog 무한 재시작 루프 | `docker exec <id> systemctl mask --now rsyslog` |
 | GNS3 콘솔에 부팅 로그만 반복 | PID1(systemd)에 read-only attach | `docker exec -it <id> Cli` 사용 |
 | 노드 start 시 404 `not found` | 컨트롤러↔GNS3 VM 상태 불일치 (또는 버전 불일치) | GNS3 완전 재시작. 반복되면 `gns3server --version`(VM)과 GUI 버전 비교 |
+| 노드 재시작 후 `Cannot connect to compute 'GNS3 VM'`, 이후 프로젝트 재오픈 시 여러 노드에서 `409 Conflict` | 개별 노드 Stop 후 **완전히 꺼지기 전에 Start를 눌러버림**(2026-07-30 실사고) → VM/컨테이너 상태 꼬임 | Stop은 실제로 완료될 때까지 기다린 후 Start(전체 종료 순서뿐 아니라 개별 노드 재시작에도 적용). 이미 꼬였으면 `docker ps -a`로 좀비 확인 후 `docker rm -f <id>` |
+| SVI(`interface Vlan##`)에 `ip access-group` 시 `% Unavailable command (not supported on this hardware platform)` | cEOS-lab이 SVI에 라우티드 ACL을 지원 안 함(하드웨어 제약, ACL 정의 유무 무관). 물리 라우티드 포트(`no switchport`)에는 정상 적용됨 | Access방향 trunk 포트(Et5~7)에 Port ACL로 적용(`DIST-ACCESS-IN`). 규칙에 출발지 서브넷 명시 필요(포트 하나에 여러 VLAN 섞이므로) |
 
 <!-- A3 구축 절차. 실행 결과는 verification.md / configs/backups 로. -->

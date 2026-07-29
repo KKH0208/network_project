@@ -459,3 +459,84 @@ access-list acl_name [pool pool_name | overload]`)와 우리가 쓴 문법이 �
 ### ★ 호스트 RAM 32GB 증설 발주 (2026-07-26)
 7/23에 미뤄뒀던 "동일 규격 DDR4-3200 8GB×2 추가" 증설을 발주함. 도착 후 장착·부팅 확인되면 Dist01/02부터 재개.
 백본 단계(9노드 상한 이내)는 증설 없이도 끝까지 완주함 — 애초 결정("토폴로지 축소 안 함, 증설 전까지 부분 구동")대로 진행된 것.
+
+---
+
+## 2026-07-29 — RAM 32GB 증설 완료 + Dist 구축 중 ★확정: cEOS-lab SVI ACL 미지원 → Port ACL로 전환
+
+### RAM 증설 완료
+호스트 32GB 인식 확인, GNS3 VM 할당량도 24GB/vCPU 8로 상향(호스트에 8GB·4스레드는 남겨 Windows+WSL Ansible
+컨트롤러 병행 여유 확보). 이제 Dist01/02 착수 가능.
+
+### ★실장비 검증: cEOS-lab이 SVI에 `ip access-group`을 지원하지 않음 (확정)
+Dist01에 baseline 붙여넣던 중 `interface Vlan10`에 `ip access-group USER-STD-IN in`을 넣으니
+`% Unavailable command (not supported on this hardware platform)`로 거부됨. ACL 정의 유무와 무관함을
+더미 ACL(permit ip any any)로 재현 확인. **같은 ACL을 라우티드 물리 포트(Et1)에는 정상 적용됨** →
+문법 오류가 아니라 SVI 한정 하드웨어 제약으로 확정(7/26 NAT 발견과 같은 유형: "플랫폼이 기능 자체가 없음").
+
+`vlan access-map`(Cisco VACL)은 EOS에 아예 없는 명령(`% Invalid input`)이라 기각. 대신 **Port ACL**
+(L2 트렁크 물리 포트에 `ip access-group` 직접 적용)이 성공 — 이걸 채택.
+
+### 결정 — 부서간 ACL을 SVI에서 Access방향 trunk 포트(Et5/Et6/Et7)로 이전
+- **왜 Core 업링크가 아니라 Access방향 포트인가**: DIST01/02 둘 다 전 VLAN의 SVI를 갖고 있어(VRRP
+  Master/Backup 이중화 구조상 양쪽 다 완전한 SVI 보유), 부서간 트래픽(예: SALES→HR-FIN)이 같은 Dist
+  박스 안에서 SVI↔SVI로 로컬 라우팅되어 Core나 Po1을 아예 안 거칠 수 있음. Core 업링크에 ACL을 걸면
+  이 로컬 라우팅 트래픽을 놓친다. **Et5/Et6/Et7 = 모든 호스트 트래픽이 Dist에 들어오는 유일한 문**이라
+  이 지점이 유일하게 완전한 강제점.
+- **기존 3개 ACL(USER-STD-IN/HRFIN-IN/GUEST-IN)을 `DIST-ACCESS-IN` 하나로 통합**: SVI 적용 시엔
+  "어느 SVI에 걸렸는가"로 출발지 부서가 암묵적으로 정해졌지만, 포트 하나에 여러 VLAN이 섞여 들어오므로
+  각 규칙에 출발지 서브넷을 명시해야 함. 다행히 주소체계가 "3옥텟=VLAN ID"라 서브넷만으로 부서 판별 가능.
+- DIST01/02 Et5~7 전부 동일 적용(VRRP failover 대비, 기존 원칙 유지).
+
+### 반영 완료
+- `configs/baseline/HQ-DIST01.cfg`, `HQ-DIST02.cfg`: SVI의 `ip access-group` 제거, Et5~7에
+  `ip access-group DIST-ACCESS-IN in` 추가, ACL 정의 3개→`DIST-ACCESS-IN` 통합 + 근거 주석.
+- `docs/design/security-design.md` §A3 구현 현황 — Port ACL 전환 근거·매핑 표 갱신.
+- `docs/runbook/build-order.md` — Dist 스모크체크에 ACL 확인 항목 추가, 함정표에 이 이슈 등재.
+
+### 다음 액션 → 아래 2026-07-30 엔트리에서 이어감
+
+---
+
+## 2026-07-30 — ★ DIST01/02 + Access01/02/03 구축·검증 완료 (A3 백본~Access 종결)
+
+### DIST01 마무리
+전날 남겨둔 정리(TESTACL 정리, Vlan10 description 오타, 나머지 VLAN의 helper-address·vrrp)를 이어서 완료.
+스모크 체크 전부 통과: Po1(당시 DIST02 미기동으로 LACP 대기는 정상), OSPF FULL(CORE01/02),
+MST 리전 일치, `DIST-ACCESS-IN` 17개 규칙 Et5-7 Active, VRRP 9개 VLAN 전부 정상(짝 없어 전부 Master는
+DIST02 미기동 상태의 정상 현상).
+
+### DIST02 구축 중 ★실사고 — GNS3 노드 재시작 절차 위반 → 좀비 컨테이너 → 409 Conflict
+DIST02를 재부팅하려고 **Stop 누른 직후, 완전히 꺼지길 기다리지 않고 바로 Start를 눌러버림** → 상태가 꼬여
+GNS3를 강제종료하고 재기동. 이후 두 가지 장애 연쇄:
+1. 프로젝트 오픈 시 `Cannot connect to compute 'GNS3 VM'` — VM은 켜졌지만 `gns3server` 서비스가
+   완전히 준비되기 전에 접근한 것으로 추정(다시 한번 "전원 on ≠ 서비스 ready" 패턴).
+2. 이후 `Docker 409 Conflict`(CORE01 컨테이너 이름 충돌) — 비정상 종료로 좀비 컨테이너 잔존.
+   `docker rm -f <id>`로 제거 후 정상화.
+
+**복구 후 DIST02는 좀비 컨테이너 정리만으로 완전히 정상화됨** — OSPF FULL(CORE01/02), Po1 bundled(LACP 정상),
+MST2 root가 DIST02로 정확히 이전, VRRP 45/50/100/666이 DIST02 Master로 정확히 전환. **config 자체는 처음부터
+문제없었고, 전부 GNS3/Docker 레벨 문제였음이 확인됨** — 이번 사고로 "노드는 Stop이 실제로 완료될 때까지
+기다린 후 Start"라는 새 운영 규칙이 추가됨(기존 "노드 전체 종료 후 GNS3 Quit → VM shutdown" 순서와는 별개로,
+개별 노드 재시작 시에도 동일하게 적용해야 함).
+
+### Access01/02/03 구축 완료 + 실장비 오류 1건
+ACC02·ACC03은 트렁크/VLAN/MST 리전/dual-homing forwarding-blocking 스플릿까지 첫 시도에 전부 정확.
+**ACC01에서 Et4(PC_SALES) 설정 오류 발견**: `switchport access vlan 10` 대신 실수로 `30`이 들어가
+Et3·Et4 둘 다 VLAN30(PROD)에 속해있고 VLAN10엔 access 포트가 없는 상태였음. `show vlan`으로 발견,
+정정 후 재확인하여 VLAN10=Et4·VLAN30=Et3로 정상화 확인.
+
+### 검증 완료 요약 (A3 백본~Access)
+- MST: 전 장비 리전(KHTECH/rev1) 일치, DIST01=instance1 root·DIST02=instance2 root, Access 3대
+  전부 Et1(→DIST01)=instance1 forwarding, Et2(→DIST02)=instance2 forwarding으로 정확히 스플릿.
+- VRRP: 9개 VLAN 전부 설계대로 Master/Backup 배정.
+- ACL: `DIST-ACCESS-IN`(2026-07-29 Port ACL 전환분) DIST01/02 Et5-7 전부 정상 활성.
+- OSPF: CORE↔CORE, CORE↔DIST01, CORE↔DIST02, CORE↔EDGE 전부 FULL.
+
+### 다음 액션
+- [ ] **§4 통신 기본 검증**: Access 포트에 VPCS/호스트 연결 → 동일 VLAN ping → inter-VLAN ping(게이트웨이
+      경유) → loopback ping. ACL 기대치(SALES→HR-FIN 차단, HR-FIN→SERVER 허용·타부서 차단, GUEST→인터넷만) 확인.
+- [ ] **§5 지사(BR1/BR2) 구축**.
+- [ ] **§6 인터넷/NAT** 최종 ping 테스트(배선은 7/26 완료).
+- [ ] (계속 이월) CORE01/CORE02/EDGE01 `show running-config` 백업 저장 → git commit.
+- [ ] (계속 이월) EDGE01 `router-id` 명시 설정, `topology.md` 잔여 Cisco 용어 정리.
