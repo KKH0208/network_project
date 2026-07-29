@@ -9,6 +9,7 @@
 ## Cisco → Arista 전환 요약
 
 전환은 세 층위로 나뉜다. 상세 근거는 `docs/design/routing-redundancy.md` 참조.
+빠른 조회용 차이 치트시트(+실장비 함정 모음)는 `docs/reference/cisco-arista-diff.md`.
 
 ### ① 프로토콜 교체 (Cisco 독점 → 업계 표준)
 | 기존 | 변경 | 비고 |
