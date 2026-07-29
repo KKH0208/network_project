@@ -56,6 +56,10 @@ SVI 한정 하드웨어 제약). DIST01/02 둘 다 전 VLAN의 SVI를 갖고 있
 기존 3개(USER-STD-IN/HRFIN-IN/GUEST-IN)를 규칙에 출발지 서브넷을 명시한 `DIST-ACCESS-IN` 하나로 통합.
 DIST01/02 동일 적용(VRRP failover 대비). 상세 근거는 `configs/baseline/HQ-DIST01.cfg` 해당 섹션 주석 참조.
 
+**★2026-07-30 실장비 검증(호스트 ping 테스트)에서 버그 발견 및 수정**: HR-FIN·GUEST의 "타부서 차단"을
+`deny ip <출발지> 10.0.0.0/8` 한 줄로 뭉뚱그려 썼는데, 이 대역에 **자기 자신의 게이트웨이 주소도 포함**돼
+자기 게이트웨이 핑조차 실패하는 문제였음. 일반부서 규칙처럼 목적지를 서브넷별로 명시하는 방식으로 수정.
+
 | 정책 | 구현 | 위치 |
 |---|---|---|
 | 일반부서 → HR-FIN·MGMT 차단, HR-FIN 양방향 격리, GUEST 인터넷만 | `DIST-ACCESS-IN` (통합) | HQ-DIST0x Et5/Et6/Et7 in |

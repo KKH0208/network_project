@@ -533,9 +533,26 @@ Et3·Et4 둘 다 VLAN30(PROD)에 속해있고 VLAN10엔 access 포트가 없는 
 - ACL: `DIST-ACCESS-IN`(2026-07-29 Port ACL 전환분) DIST01/02 Et5-7 전부 정상 활성.
 - OSPF: CORE↔CORE, CORE↔DIST01, CORE↔DIST02, CORE↔EDGE 전부 FULL.
 
+### §4 통신 기본 검증 완료 + ★ACL 버그 발견·수정
+VPCS 8대(PC_PROD/SALES/DEV/HRFIN/GA/EXEC/GUEST, SRV_FARM)를 각 Access 포트에 배치해 ping 매트릭스 실행.
+
+**버그 발견**: PC_HRFIN이 **자기 게이트웨이(10.1.45.1)** 핑조차 실패. 원인은 `DIST-ACCESS-IN`의
+HR-FIN·GUEST 격리 규칙이 "타부서 차단"을 `deny ip <출발지> 10.0.0.0/8` 한 줄로 뭉뚱그려 쓴 것 —
+이 대역에 **자기 자신의 게이트웨이 주소까지 포함**되어 같이 차단됐던 것. Port ACL 전환(7/29)과는
+무관하게, **원래 SVI 기반 설계(A2/A3 최초 버전)에 처음부터 있던 버그**였고 실제 호스트로 end-to-end
+테스트한 게 이번이 처음이라 이제야 드러남. GUEST도 동일 패턴의 버그 보유(미테스트였지만 로직상 확정).
+
+**수정**: 일반부서→HR-FIN/MGMT 차단 규칙과 동일한 방식으로, "전체 대역 차단" 대신 **목적지를 서브넷별로
+명시**하도록 변경(자기 게이트웨이·인터넷은 어느 deny에도 안 걸려 catch-all로 자동 허용). 수정 후 재테스트:
+**ping 매트릭스 전체 통과** — 게이트웨이·inter-VLAN 허용 조합·loopback 전부 성공, ACL 차단 대상
+(SALES→HR-FIN, HR-FIN→타부서/MGMT, GUEST→내부) 전부 정상 차단 확인.
+
+### 반영 완료
+- `configs/baseline/HQ-DIST01.cfg`, `HQ-DIST02.cfg`: `DIST-ACCESS-IN`의 HR-FIN(32번)·GUEST(40번)
+  광역 deny를 서브넷별 명시 deny로 교체 + 근거 주석.
+- `docs/design/security-design.md` §A3 구현 현황에 버그·수정 내역 추가.
+
 ### 다음 액션
-- [ ] **§4 통신 기본 검증**: Access 포트에 VPCS/호스트 연결 → 동일 VLAN ping → inter-VLAN ping(게이트웨이
-      경유) → loopback ping. ACL 기대치(SALES→HR-FIN 차단, HR-FIN→SERVER 허용·타부서 차단, GUEST→인터넷만) 확인.
 - [ ] **§5 지사(BR1/BR2) 구축**.
 - [ ] **§6 인터넷/NAT** 최종 ping 테스트(배선은 7/26 완료).
 - [ ] (계속 이월) CORE01/CORE02/EDGE01 `show running-config` 백업 저장 → git commit.
