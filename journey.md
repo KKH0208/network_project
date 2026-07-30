@@ -552,8 +552,51 @@ HR-FIN·GUEST 격리 규칙이 "타부서 차단"을 `deny ip <출발지> 10.0.0
   광역 deny를 서브넷별 명시 deny로 교체 + 근거 주석.
 - `docs/design/security-design.md` §A3 구현 현황에 버그·수정 내역 추가.
 
+### 다음 액션 → 아래 엔트리에서 이어감
+
+---
+
+## 2026-07-31 — ★ 지사(BR1/BR2) 구축 완료 + NAT/인터넷 도달성 한계 확인 (A3 사실상 종결)
+
+### §5 지사 구축 완료
+BR1-RTR01·BR1-SW01·BR2-RTR01·BR2-SW01 4대 구축. GNS3 VM 24GB 할당 이후로는 9노드 상한이 풀려
+**Access를 안 내리고 전체 동시 구동**으로 진행(과거 계획 대비 단순화됨). 스모크 체크 전부 통과:
+- EDGE01↔BR1/BR2 OSPF FULL, BR1/BR2 라우팅 테이블엔 `0.0.0.0/0` 하나만(O IA) — totally stubby 정상.
+- BR1-SW01·BR2-SW01 트렁크(110·199 / 120·199) 정상.
+- PC_BR1·PC_BR2 → 게이트웨이·본사 서버(SRV_FARM)·CORE01 loopback까지 ping 전부 성공 — 지사↔본사 백홀 경로 검증 완료.
+
+### §6 인터넷/NAT — GNS3 NAT 노드 도달 불가 확인, "always"로 라우팅만 분리 검증
+EDGE01의 `Ethernet3`(INTERNET_UPLINK)가 up/up·connected인데도 **output 패킷이 영구적으로 0**
+(카운터 클리어 후 ping 5회 보내도 그대로 0) — NAT 노드(`192.168.122.1`)로 가는 배선이 GNS3 레벨에서
+죽어있는 것으로 확인. 시도한 복구책 전부 실패:
+1. `shutdown`/`no shutdown` bounce — 무효
+2. GNS3에서 NAT1↔EDGE01 링크 삭제 후 재연결(노드 Stop 상태에서) — 무효
+3. (GNS3 GUI가 노드 상태를 실시간으로 못 따라가는 별개의 표시 지연도 같이 확인됨 — `docker ps`가 진실)
+
+**판단**: 이 프로젝트가 실제로 증명하려는 건 "OSPF default route 주입·전파 설계"와 "인터넷 경계
+ACL(GUEST 격리 등)"이지, 실제 8.8.8.8까지 왕복하는 것 자체는 아님(NAT 자체도 cEOS 미지원이라 이미
+GNS3에 위임한 상태 — "우리가 NAT를 구현했다"는 서사도 아님). 그래서 **`default-information originate`에
+`always` 키워드를 임시로 추가**해 EDGE01 자신의 실제 default route 유무와 무관하게 OSPF 전파만 분리
+검증 → **CORE01에서 `O E2 0.0.0.0/0 via 10.255.2.21(EDGE01)` 확인, 라우팅 설계 정상 입증**.
+
+**결정**: GNS3 NAT 노드 배선 문제는 **cEOS-lab NAT 미지원(7/26)과 같은 급의 "환경 제약"으로 문서화하고
+더 이상 추적하지 않는다.** `always` 설정을 그대로 최종본으로 유지(랩 환경에서 실용적 선택이기도 함).
+라우팅·ACL 설계는 이미 다른 수단(OSPF 전파 확인·ACL config 검증)으로 충분히 검증됨.
+
+### 반영 완료
+- `configs/baseline/HQ-EDGE01.cfg`: `default-information originate` → `default-information originate always`
+  + 근거 주석(GNS3 NAT 노드 도달 불가, 라우팅 전파는 always로 분리 검증했다는 내용).
+
+### ★ A3(구축) 사실상 종결
+백본(Core/Edge) → Dist → Access → 지사까지 전 구간 구축·스모크체크·호스트 통신검증 완료.
+남은 건 문서 정리성 이월 항목뿐.
+
 ### 다음 액션
-- [ ] **§5 지사(BR1/BR2) 구축**.
-- [ ] **§6 인터넷/NAT** 최종 ping 테스트(배선은 7/26 완료).
-- [ ] (계속 이월) CORE01/CORE02/EDGE01 `show running-config` 백업 저장 → git commit.
-- [ ] (계속 이월) EDGE01 `router-id` 명시 설정, `topology.md` 잔여 Cisco 용어 정리.
+- [ ] (계속 이월) CORE01/CORE02/EDGE01/DIST01/DIST02/ACC01~03/BR1·BR2 `show running-config` 백업
+      저장 → git commit. (A4/A5 진입 전 우선 권장 — 지금까지 한 번도 못 함)
+- [ ] (계속 이월) EDGE01 `router-id` 명시 설정, `topology.md`·`security-design.md` 잔여 Cisco 용어 정리.
+- [ ] **지사 사용자 → HR-FIN/MGMT 접근 통제 공백 발견(7/30 대화 중)**: `security-design.md`엔 "지사=일반부서
+      동일 정책"이라 명시돼 있으나, 지사 트래픽은 Dist의 Core방향 업링크(Et1/Et2)로 들어와 `DIST-ACCESS-IN`
+      (Access방향 Et5~7 전용)을 안 거침 → 현재 미차단 상태. **EDGE01의 WAN 포트(Et5=BR1, Et6=BR2)에 Port ACL
+      추가**로 해결 예정(다음 세션 최우선 후보).
+- [ ] A4(장애 시나리오 테스트) 착수 검토 — 백본·Dist·Access·지사 전 구간 구축이 끝났으니 다음 단계로 넘어갈 시점.
