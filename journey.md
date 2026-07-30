@@ -591,12 +591,15 @@ GNS3에 위임한 상태 — "우리가 NAT를 구현했다"는 서사도 아님
 백본(Core/Edge) → Dist → Access → 지사까지 전 구간 구축·스모크체크·호스트 통신검증 완료.
 남은 건 문서 정리성 이월 항목뿐.
 
+### ★ 지사→HR-FIN/MGMT 접근통제 공백 수정 완료
+EDGE01의 WAN 포트(Et5=BR1, Et6=BR2)에 `BRANCH-ACCESS-IN` Port ACL 신설·적용
+(지사 서브넷→HR-FIN·MGMT 차단, 그 외 허용 = "지사=일반부서 동일 정책" 실제 구현).
+PC_BR1 → HR-FIN 게이트웨이(`10.1.45.1`) ping timeout으로 차단 확인 완료.
+`configs/baseline/HQ-EDGE01.cfg`, `docs/design/security-design.md` 반영.
+
 ### 다음 액션
 - [ ] (계속 이월) CORE01/CORE02/EDGE01/DIST01/DIST02/ACC01~03/BR1·BR2 `show running-config` 백업
       저장 → git commit. (A4/A5 진입 전 우선 권장 — 지금까지 한 번도 못 함)
 - [ ] (계속 이월) EDGE01 `router-id` 명시 설정, `topology.md`·`security-design.md` 잔여 Cisco 용어 정리.
-- [ ] **지사 사용자 → HR-FIN/MGMT 접근 통제 공백 발견(7/30 대화 중)**: `security-design.md`엔 "지사=일반부서
-      동일 정책"이라 명시돼 있으나, 지사 트래픽은 Dist의 Core방향 업링크(Et1/Et2)로 들어와 `DIST-ACCESS-IN`
-      (Access방향 Et5~7 전용)을 안 거침 → 현재 미차단 상태. **EDGE01의 WAN 포트(Et5=BR1, Et6=BR2)에 Port ACL
-      추가**로 해결 예정(다음 세션 최우선 후보).
 - [ ] A4(장애 시나리오 테스트) 착수 검토 — 백본·Dist·Access·지사 전 구간 구축이 끝났으니 다음 단계로 넘어갈 시점.
+- [ ] (보류) GNS3 NAT 노드 실제 인터넷 도달성 — 환경 제약으로 판단, 필요시 Cloud+VM NAT어댑터 방식 대안 시도 가능.

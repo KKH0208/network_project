@@ -63,9 +63,15 @@ DIST01/02 동일 적용(VRRP failover 대비). 상세 근거는 `configs/baselin
 | 정책 | 구현 | 위치 |
 |---|---|---|
 | 일반부서 → HR-FIN·MGMT 차단, HR-FIN 양방향 격리, GUEST 인터넷만 | `DIST-ACCESS-IN` (통합) | HQ-DIST0x Et5/Et6/Et7 in |
+| 지사 사용자 → HR-FIN·MGMT 차단(일반부서와 동일 정책) | `BRANCH-ACCESS-IN` | HQ-EDGE01 Et5/Et6 in |
 | 인터넷 인바운드 anti-spoofing + 공개서비스만 | `INTERNET-IN` | HQ-EDGE01 e0/2 in |
 | DMZ → 내부 차단(pivot 방지) | `DMZ-IN` | HQ-EDGE01 e0/3 in |
 | SSH 전용 + VTY 소스 제한 | `VTY-MGMT` | 전 장비 line vty |
+
+**★2026-07-31 발견·수정**: "지사 사용자 = 일반부서와 동일 정책"이라 명시해뒀지만, 지사 트래픽은
+Dist의 Core방향 업링크(Et1/Et2)로 들어와 `DIST-ACCESS-IN`(Access방향 Et5~7 전용)을 거치지 않아
+실제로는 미차단 상태였음. 지사 트래픽이 반드시 거치는 유일한 지점인 EDGE01의 WAN 포트(Et5/Et6)에
+`BRANCH-ACCESS-IN`을 적용해 해결. PC_BR1 → HR-FIN 게이트웨이 ping 차단 확인 완료.
 
 ### A4로 이월(심화, stateful 필요)
 - **SERVER 아웃바운드 제한**: 서버 응답(DHCP offer·DNS reply 등)을 stateless로 구분하기 어려워 서비스 파손 위험 → reflexive ACL 또는 ZBF로 구현 예정.
