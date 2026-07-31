@@ -1,0 +1,46 @@
+---
+# 본구축용 인벤토리 (역할별 그룹: core / dist / access / edge / branch).
+# PoC(poc.yml) 통과 후 작성 — ansible-poc.md §7 참조.
+#
+# ansible_host = 기존 라우팅망(in-band) 주소 — L3 장비는 Loopback0, L2 스위치는
+# 자기 관리 SVI(Vlan99/199). 전 장비 OOB(Management0) 12노드 배선 전에 "1회성
+# routine 자동화(백업 등)"를 위한 임시 브릿지(CORE01 Et5 → 192.168.56.0/24) 경유.
+# A4 장애테스트용 진짜 OOB는 별도로 12노드 전부 배선할 것 (journey.md 2026-08-01 참조).
+all:
+  children:
+    ceos:
+      children:
+        core:
+          hosts:
+            HQ-CORE01:
+              ansible_host: 10.255.0.1
+            HQ-CORE02:
+              ansible_host: 10.255.0.2
+        dist:
+          hosts:
+            HQ-DIST01:
+              ansible_host: 10.255.0.3
+            HQ-DIST02:
+              ansible_host: 10.255.0.4
+        edge:
+          hosts:
+            HQ-EDGE01:
+              ansible_host: 10.255.0.5
+        access:
+          hosts:
+            HQ-ACC01:
+              ansible_host: 10.1.99.11
+            HQ-ACC02:
+              ansible_host: 10.1.99.12
+            HQ-ACC03:
+              ansible_host: 10.1.99.13
+        branch:
+          hosts:
+            BR1-RTR01:
+              ansible_host: 10.255.0.6
+            BR2-RTR01:
+              ansible_host: 10.255.0.7
+            BR1-SW01:
+              ansible_host: 10.2.99.2
+            BR2-SW01:
+              ansible_host: 10.3.99.2

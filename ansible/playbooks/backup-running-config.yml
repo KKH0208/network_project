@@ -1,0 +1,22 @@
+---
+# 전 장비 running-config 백업 — Track B5(운영자동화: 백업·drift 점검) 첫 실전 플레이북.
+#   읽기 전용(설정 변경 없음). A4 장애 테스트 전 "정상 상태" 스냅샷 확보 목적.
+#
+#   실행: ansible-playbook playbooks/backup-running-config.yml -v
+
+- name: "전 장비 running-config 백업"
+  hosts: ceos
+  gather_facts: false          # 네트워크 장비에 setup 모듈은 동작하지 않는다
+
+  tasks:
+    - name: show running-config 수집
+      arista.eos.eos_command:
+        commands:
+          - show running-config
+      register: running_config
+
+    - name: configs/backups/ 에 장비별로 저장
+      ansible.builtin.copy:
+        content: "{{ running_config.stdout[0] }}"
+        dest: "{{ playbook_dir }}/../../configs/backups/{{ inventory_hostname }}-running.cfg"
+      delegate_to: localhost
