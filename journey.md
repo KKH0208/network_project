@@ -603,3 +603,42 @@ PC_BR1 → HR-FIN 게이트웨이(`10.1.45.1`) ping timeout으로 차단 확인 
 - [ ] (계속 이월) EDGE01 `router-id` 명시 설정, `topology.md`·`security-design.md` 잔여 Cisco 용어 정리.
 - [ ] A4(장애 시나리오 테스트) 착수 검토 — 백본·Dist·Access·지사 전 구간 구축이 끝났으니 다음 단계로 넘어갈 시점.
 - [ ] (보류) GNS3 NAT 노드 실제 인터넷 도달성 — 환경 제약으로 판단, 필요시 Cloud+VM NAT어댑터 방식 대안 시도 가능.
+
+---
+
+## 2026-08-01 — Ansible 백업 자동화 첫 실전(B5 착수) + B2/B4 스코프 논의
+
+### 배경 및 결정: OOB 전체 배선 대신 임시 브릿지로 1회성 백업
+전 장비 OOB(Management0) 배선을 12개 다 하는 대신, "평소 routine 자동화는 in-band, A4 장애테스트만 OOB"라는
+실무 패턴에 맞춰 임시 브릿지 방식 채택:
+- CORE01의 빈 포트(Et8)에 `10.255.0.33/30` 부여, OSPF `network 10.255.0.32/30 area 0.0.0.0` 광고
+  (Management0 자체는 전혀 건드리지 않음 — OOB/데이터망 분리 원칙 그대로 유지)
+- Windows 호스트에 보조 IP(`10.255.0.34/30`) + `10.0.0.0/8` 정적 라우팅 추가해 WSL→전 장비 도달
+- 인벤토리(`production.yml`)는 Management0 주소 대신 **Loopback0/Vlan99 주소**로 구성 — routine 자동화와
+  A4용 OOB 목적을 명확히 분리하는 설계 원칙 확립.
+- 이 브릿지 설정은 임시 표시만 해두고 CORE01에 그대로 둠(다음에 필요시 원복 또는 재사용 결정 — 아직 미정).
+
+### 실행 결과
+- 12대 중 11대는 `backup-running-config.yml`로 자동 백업 성공.
+- **BR2-SW01만 실패** — ICMP는 0% 손실인데 SSH(TCP22)는 응답 없이 행. BR1-SW01과 config 완전 대칭인데도
+  재현됨. 원인 미확정(GNS3 링크 레벨 문제로 추정) — `show running-config` 수동 복사로 우회,
+  `configs/backups/BR2-SW01-running.cfg`로 저장(gitignore 대상, 로컬에만 존재).
+- WSL Ansible 컨트롤러가 문서(`ansible-poc.md`)엔 venv로 돼있었지만 실제론 `pip install --user`로
+  설치돼있었음 발견 — venv 없이도 정상 동작 확인, 문서와 실제 불일치만 기록(문서 수정은 안 함).
+
+### B2/B4 스코프 논의 (결정)
+- B2(Jinja2 템플릿화)는 "시간 절약"이 아니라 **"반복 수동 입력에서 나온 실제 버그 재발 방지"**
+  (ACC01 VLAN 오타, HR-FIN 광역 deny 등 이미 이 프로젝트에서 실제로 겪은 사례) 관점에서 계속 진행하기로 함.
+- B4(신규장비 온보딩)는 애초 구상("자동 감지·제로터치")이 과설계라고 판단, **"지사3(BR3) 온보딩" 시나리오**로
+  스코프 축소: ① 신규 장비(BR3-RTR01/SW01)는 템플릿+host_vars로 완전 생성, ② 기존 장비(EDGE01)엔 최소
+  침습적 변경(신규 subinterface/OSPF area/ACL 라인 추가)만 얹는 게 핵심 데모 포인트.
+- **협업 방식 변경(B2부터 적용)**: 완성된 playbook을 통째로 주는 대신, 개념 설명 → 사용자가 초안 작성 →
+  리뷰 방식으로 전환. 이유: 자동화(Ansible)를 취업 강점으로 내세우려면 실제로 짤 줄 알아야 함
+  (복붙만으로는 실전에서 못 씀 — 사용자 피드백).
+
+### 다음 액션
+- [ ] B2(Day-0 프로비저닝, Jinja2 템플릿화) 착수 — group_vars/host_vars 설계부터, 사용자가 초안 작성
+- [ ] BR2-SW01 SSH(TCP22) 행 이슈 — 원인 미확정, 다음에 여유 있을 때 재조사(GNS3 링크 상태 점검 등)
+- [ ] CORE01 Et8 임시 브릿지 설정 — 계속 둘지 원복할지 아직 결정 안 함
+- [ ] (계속 이월) EDGE01 router-id 명시, topology.md/security-design.md 잔여 Cisco 용어 정리
+- [ ] (계속 이월) A4 장애테스트 착수 검토 — 진짜 OOB 배선 필요
