@@ -35,12 +35,16 @@ all:
             HQ-ACC03:
               ansible_host: 10.1.99.13
         branch:
-          hosts:
-            BR1-RTR01:
-              ansible_host: 10.255.0.6
-            BR2-RTR01:
-              ansible_host: 10.255.0.7
-            BR1-SW01:
-              ansible_host: 10.2.99.2
-            BR2-SW01:
-              ansible_host: 10.3.99.2
+          children:
+            branch_router:
+              hosts:
+                BR1-RTR01:
+                  ansible_host: 10.255.0.6
+                BR2-RTR01:
+                  ansible_host: 10.255.0.7
+            branch_switch:
+              hosts:
+                BR1-SW01:
+                  ansible_host: 10.2.99.2
+                BR2-SW01:
+                  ansible_host: 10.3.99.2

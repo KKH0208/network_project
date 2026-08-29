@@ -1,0 +1,8 @@
+- hosts: edge
+  gather_facts: false
+  tasks:
+    - name: edge.j2 랜더링해서 로컬에 저장
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../templates/edge.j2"
+        dest: "{{ playbook_dir }}/../../configs/rendered/{{ inventory_hostname }}-rendered.cfg"
+      delegate_to: localhost

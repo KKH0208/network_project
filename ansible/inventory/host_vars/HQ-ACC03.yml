@@ -1,0 +1,14 @@
+hostname_acc: HQ-ACC03
+port1_description: To_HQ-DIST01_Et7
+port2_description: To_HQ-DIST02_Et7
+MGMT_ip: 10.1.99.13/26
+gateway: 10.1.99.1
+OOB_MGMT_ip: 192.168.56.20/24
+OOB_MGMT_ip_subnet: 192.168.56.0/24
+access_ports:
+  - {port: 3, description: PC_EXEC, vlan: 50 }
+  - {port: 4, description: SRV_FARM, vlan: 100 }
+  - {port: 5, description: PC_GUEST, vlan: 666 }
+
+
+   

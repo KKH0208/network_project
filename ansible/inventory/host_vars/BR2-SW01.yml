@@ -1,0 +1,10 @@
+hostname: BR2-SW01
+user_vlan_id: 120
+user_vlan_name: BR2-USER
+MGMT_vlan_name: BR2-MGMT
+Ethernet1_description: To_BR2-RTR01_Et2
+Ethernet2_description: PC_BR2
+vlan199_ip: 10.3.99.2/27
+gateway: 10.3.99.1
+OOB_MGMT_ip: 192.168.56.22/24
+network: 10.3.99.0/27

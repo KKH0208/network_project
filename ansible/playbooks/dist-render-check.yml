@@ -1,0 +1,8 @@
+- hosts: dist
+  gather_facts: false
+  tasks:
+    - name: dist.j2 랜더링해서 로컬에 저장
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../templates/dist.j2"
+        dest: "{{ playbook_dir }}/../../configs/rendered/{{ inventory_hostname }}-rendered.cfg"
+      delegate_to: localhost

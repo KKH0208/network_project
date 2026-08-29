@@ -642,3 +642,63 @@ PC_BR1 → HR-FIN 게이트웨이(`10.1.45.1`) ping timeout으로 차단 확인 
 - [ ] CORE01 Et8 임시 브릿지 설정 — 계속 둘지 원복할지 아직 결정 안 함
 - [ ] (계속 이월) EDGE01 router-id 명시, topology.md/security-design.md 잔여 Cisco 용어 정리
 - [ ] (계속 이월) A4 장애테스트 착수 검토 — 진짜 OOB 배선 필요
+
+---
+
+## 2026-08-30 — B2(Day-0 템플릿화) 6개 역할 전체 완료
+
+### 배경
+전 세션에서 결정한 Track B 최종 목표(① 템플릿-vs-실제 드리프트 감지, ② 선언형 신규장비 온보딩) 둘 다
+Jinja2 템플릿화(B2)가 선행 조건이라, Access부터 시작해 역할별로 순차 진행. 협업 방식은 8/1 결정대로
+"개념 설명 → 사용자가 초안 작성 → 리뷰"를 전 역할에 걸쳐 유지(포맷/구분자 같은 순수 기계적 수정과,
+baseline→YAML 단순 데이터 전사— VRRP 9개 VLAN 값, host_vars 값 채우기 등 — 은 예외적으로 직접 처리).
+
+### 산출물
+`ansible/templates/{access,core,dist,edge,branch_router,branch_switch}.j2` +
+`ansible/inventory/host_vars/{HQ-ACC01~03,HQ-CORE01~02,HQ-DIST01~02,HQ-EDGE01,BR1-RTR01,BR2-RTR01,BR1-SW01,BR2-SW01}.yml`
++ 역할별 `*-render-check.yml` 검증용 플레이북. 전 12대 장비를 템플릿+host_vars 렌더링 결과와
+`configs/backups/` 실제 백업을 diff해서 baseline과 일치함을 확인 완료.
+
+### 인벤토리 구조 변경
+`production.yml`의 `branch` 그룹을 `branch_router`/`branch_switch` 하위 그룹으로 분리
+(라우터·스위치가 템플릿이 달라 그룹명=템플릿명 패턴을 다른 역할들과 통일하기 위함).
+
+### Ansible/Jinja2 관련 기술 교훈 (재발 방지용 기록)
+- **Ansible의 Jinja2는 `trim_blocks=True`가 기본값** — `{% endif %}`/`{% endfor %}` 같은 블록 태그
+  바로 뒤 줄바꿈 하나가 자동 삭제됨. 그래서 `{% if %}...{% endif %}` 다음 줄에 곧바로 다른 명령이
+  오거나(Dist VRRP), 루프 마지막 줄이 `{% endif %}`로 끝나면(Branch 라우터 ROSA_PORT) 다음 내용이
+  같은 줄에 붙어버려 EOS가 파싱 못 하는 무효 명령어가 됨. **해결: `{% endif %}` 다음에 빈 줄 하나를
+  버퍼로 끼워 넣기.**
+- **Ansible Jinja2는 없는 dict 키에 접근하면(`p.helper`) `AnsibleUndefinedVariable` 예외를 던짐**
+  (순수 Jinja2와 달리 조용히 falsy 처리 안 함). `{% if p.helper %}` 대신 `{% if p.helper is defined %}`
+  사용해야 안전.
+- **같은 값을 두 곳에 중복 저장하지 않기** — OSPF network 줄을 인터페이스 루프(`core_port`/`dist_port_1_2`
+  등)와 별개로 하드코딩하면, 나중에 IP 하나 바꿀 때 두 군데 다 고쳐야 하는 리스크 발생. 인터페이스 루프에
+  `network` 필드를 추가해 재사용하는 패턴으로 통일.
+- **드리프트 감지(Phase 2, `eos_config --check --diff`)는 구조화 비교**라 빈 줄·`!` 구분자 유무 같은
+  포맷 차이는 신경 쓸 필요 없음(반면 지금 하는 수작업 렌더-vs-백업 눈대조 검증은 텍스트 diff라 이런
+  차이도 잡힘 — Phase 1 한정 이슈).
+
+### 템플릿 검증 과정에서 발견한 실장비 이슈 (아직 미수정, 수동 조치 필요)
+- **HQ-ACC01 Ethernet4(PC_SALES)**: 실장비가 VLAN30으로 설정돼있음 — VLAN10이어야 함
+  (2026-07-30에 고쳤던 버그의 재발로 추정).
+- **HQ-ACC02 VLAN100 이름**: 실장비에 소문자 `server`로 설정돼있음 — `SERVER`(대문자)여야 함
+  (다른 전 장비와 표기 통일 필요).
+- **HQ-EDGE01 `DMZ-IN` ACL 설계 공백**: `remark`가 "DMZ는 내부(10/8)로 pivot 불가"라고 명시하지만
+  실제 deny 대상은 `10.0.0.0/8`뿐이라 OOB 관리망(`192.168.56.0/24`)으로의 pivot은 안 막힘.
+  Management0가 별도 VRF로 분리돼있지 않아, DMZ가 뚫리면 Ansible 컨트롤러 관리망까지 도달 가능한
+  경로가 이론상 존재. 기존 HR-FIN 자기 게이트웨이 차단 버그·지사→HR-FIN 접근 공백과 같은 패턴
+  ("의도한 정책 범위"와 "실제 규칙의 범위"가 안 맞는 문제).
+- **`BRANCH-ACCESS-IN` ACL(EDGE01)은 지사별 규칙이 수동 하드코딩**이라, 신규 지사(BR3) 추가 시
+  자동으로 안 늘어남 — 규칙에 안 넣으면 신규 지사가 HR-FIN/MGMT에 그대로 뚫림(2026-07-31에 고쳤던
+  버그와 동일 패턴 재발 위험). Phase 3(B4 온보딩) 설계 시 반드시 반영해야 함.
+
+### 다음 액션
+- [ ] 위 4개 실장비 이슈 수동 수정 (ACC01 Et4 VLAN, ACC02 VLAN100 이름, DMZ-IN OOB pivot 차단,
+      BRANCH-ACCESS-IN 확장 설계)
+- [ ] **Phase 2(B5) 착수**: `ansible/playbooks/drift-check.yml`(`eos_config --check --diff` 기반) +
+      `scripts/drift-cron.sh` + crontab 등록
+- [ ] Phase 2 착수 전 CORE01 Et8 임시 브릿지·WSL 방화벽 상태 재확인 (재부팅 등으로 유실됐을 수 있음)
+- [ ] (계속 이월) BR2-SW01 SSH(TCP22) 행 이슈 — 원인 미확정
+- [ ] (계속 이월) EDGE01 router-id 명시, topology.md/security-design.md 잔여 Cisco 용어 정리
+- [ ] (계속 이월) A4 장애테스트 착수 검토 — 진짜 OOB 배선 필요

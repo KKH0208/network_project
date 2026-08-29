@@ -1,0 +1,156 @@
+hostname {{hostname}}
+dns domain khtech.lab
+!
+ip routing
+!
+enable password qwe123
+username netadmin privilege 15 role network-admin secret qwe123
+!
+spanning-tree mode mstp
+!
+spanning-tree mst configuration
+   name KHTECH
+   revision 1
+   instance 1 vlan 10,20,30,40,99
+   instance 2 vlan 45,50,100,666
+!
+spanning-tree mst {{mst_root}} priority 8192
+spanning-tree mst {{mst_secondary}} priority 16384
+!
+vlan 10
+   name SALES
+vlan 20
+   name DEV
+vlan 30
+   name PROD
+vlan 40
+   name GA
+vlan 45
+   name HR-FIN
+vlan 50
+   name EXEC
+vlan 99
+   name MGMT
+vlan 100
+   name SERVER
+vlan 666
+   name GUEST
+!
+! --- Loopback (router-id) ---
+interface Loopback0
+   description ROUTER-ID
+   ip address {{loopback_ip}}/32
+{% for p in dist_port_1_2 %}
+!
+interface {{p.interface}} 
+    description {{p.description}}
+    no switchport
+    ip address {{p.ip}}
+    ip ospf network point-to-point
+{% endfor %}   
+!
+interface Port-Channel1
+   description {{port_channel_description}}
+   switchport mode trunk
+   switchport trunk allowed vlan 10,20,30,40,45,50,99,100,666
+!
+interface Ethernet3
+   description {{port3_description}}
+   channel-group 1 mode active
+!
+interface Ethernet4
+   description {{port4_description}}
+   channel-group 1 mode active
+{% for p in dist_port_5_7 %}
+!
+interface {{p.interface}}
+   description {{p.description}}
+   switchport mode trunk
+   switchport trunk allowed vlan 10,20,30,40,45,50,99,100,666
+   ip access-group DIST-ACCESS-IN in
+{% endfor %}   
+!
+{% for p in vrrp_vlans %}
+interface Vlan{{p.vlan_id}}
+   description {{p.description}}
+   ip address {{p.ip}}
+   {% if p.helper is defined %}ip helper-address 10.1.100.10 {% endif %}
+   
+   vrrp {{p.vrrp_id}} ipv4 {{p.vrrp_ip}}
+   vrrp {{p.vrrp_id}} priority-level {{p.vrrp_priority}}
+   vrrp {{p.vrrp_id}} preempt
+{% endfor %}   
+!
+ip access-list DIST-ACCESS-IN
+   5  permit udp any host 255.255.255.255 eq bootps
+   !
+   ! 일반부서 → HR-FIN 차단
+   10 deny ip 10.1.10.0/26 10.1.45.0/26
+   11 deny ip 10.1.20.0/26 10.1.45.0/26
+   12 deny ip 10.1.30.0/25 10.1.45.0/26
+   13 deny ip 10.1.40.0/26 10.1.45.0/26
+   14 deny ip 10.1.50.0/27 10.1.45.0/26
+   !
+   ! 일반부서 → MGMT 차단
+   20 deny ip 10.1.10.0/26 10.1.99.0/26
+   21 deny ip 10.1.20.0/26 10.1.99.0/26
+   22 deny ip 10.1.30.0/25 10.1.99.0/26
+   23 deny ip 10.1.40.0/26 10.1.99.0/26
+   24 deny ip 10.1.50.0/27 10.1.99.0/26
+   !
+   30 permit ip 10.1.45.0/26 10.1.100.0/26
+   31 permit ip 10.1.45.0/26 172.16.1.0/24
+   32 deny ip 10.1.45.0/26 10.1.10.0/26
+   33 deny ip 10.1.45.0/26 10.1.20.0/26
+   34 deny ip 10.1.45.0/26 10.1.30.0/25
+   35 deny ip 10.1.45.0/26 10.1.40.0/26
+   36 deny ip 10.1.45.0/26 10.1.50.0/27
+   37 deny ip 10.1.45.0/26 10.1.99.0/26
+   !
+   40 deny ip 10.1.66.0/26 10.1.10.0/26
+   42 deny ip 10.1.66.0/26 10.1.20.0/26
+   43 deny ip 10.1.66.0/26 10.1.30.0/25
+   44 deny ip 10.1.66.0/26 10.1.40.0/26
+   45 deny ip 10.1.66.0/26 10.1.45.0/26
+   46 deny ip 10.1.66.0/26 10.1.50.0/27
+   47 deny ip 10.1.66.0/26 10.1.99.0/26
+   48 deny ip 10.1.66.0/26 10.1.100.0/26
+   41 deny ip 10.1.66.0/26 172.16.1.0/24
+   !
+   50 permit ip any any
+!
+interface Management0
+   description OOB-MGMT (Ansible 컨트롤러)
+   ip address {{OOB_MGMT_IP}}
+!
+ip access-list VTY-MGMT
+   5 permit ip 192.168.56.0/24 any   
+   10 permit ip 10.1.99.0/26 any
+   20 permit ip 10.255.0.0/24 any
+!
+router ospf 1
+   router-id {{loopback_ip}}
+   auto-cost reference-bandwidth 10000
+   passive-interface default
+   no passive-interface Ethernet1
+   no passive-interface Ethernet2
+   network 10.1.0.0/16 area 0.0.0.0
+   network {{ loopback_ip }}/32 area 0.0.0.0
+{% for p in dist_port_1_2 %}
+   network {{p.network}} area 0.0.0.0
+{% endfor %}   
+!
+no management api http-commands
+!
+management ssh
+   idle-timeout 10
+   ip access-group VTY-MGMT in
+!
+management console
+   idle-timeout 10
+!
+banner login
+[{{hostname}}] Authorized access only.
+EOF
+!
+end

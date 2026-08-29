@@ -1,0 +1,60 @@
+hostname {{hostname}}
+dns domain khtech.lab
+!
+enable password qwe123
+username netadmin privilege 15 role network-admin secret qwe123
+!
+spanning-tree mode mstp
+!
+vlan {{user_vlan_id}}
+   name {{user_vlan_name}}
+vlan 199
+   name {{MGMT_vlan_name}}
+!
+! --- 업링크 trunk (BR1-RTR01) ---
+interface Ethernet1
+   description {{Ethernet1_description}}
+   switchport mode trunk
+   switchport trunk allowed vlan {{user_vlan_id}},199
+!
+! --- 단말 access 포트 ---
+interface Ethernet2
+   description {{Ethernet2_description}}
+   switchport mode access
+   switchport access vlan {{user_vlan_id}}
+   spanning-tree portfast
+   spanning-tree bpduguard enable
+!
+! --- 관리 SVI (EOS에는 ip default-gateway가 없어 default route로 대체) ---
+interface Vlan199
+   description MGMT
+   ip address {{vlan199_ip}}
+!
+ip route 0.0.0.0/0 {{gateway}}
+!
+! --- 관리평면 하드닝 ---
+no management api http-commands
+!
+! --- OOB 관리 인터페이스 (Management0) ---
+interface Management0
+   description OOB-MGMT (Ansible 컨트롤러)
+   ip address {{OOB_MGMT_ip}}
+!
+ip access-list VTY-MGMT
+   5 permit ip 192.168.56.0/24 any    ! OOB 관리망 (Ansible 컨트롤러)
+   10 permit ip {{network}} any
+   20 permit ip 10.1.99.0/26 any
+   30 permit ip 10.255.0.0/24 any
+!
+management ssh
+   idle-timeout 10
+   ip access-group VTY-MGMT in
+!
+management console
+   idle-timeout 10
+!
+banner login
+[{{hostname}}] Authorized access only.
+EOF
+!
+end

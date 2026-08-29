@@ -1,0 +1,14 @@
+hostname_acc: HQ-ACC02
+port1_description: To_HQ-DIST01_Et6
+port2_description: To_HQ-DIST02_Et6
+MGMT_ip: 10.1.99.12/26
+gateway: 10.1.99.1
+OOB_MGMT_ip: 192.168.56.19/24
+OOB_MGMT_ip_subnet: 192.168.56.0/24
+access_ports:
+  - {port: 3, description: PC_DEV, vlan: 20 }
+  - {port: 4, description: PC_HRFIN, vlan: 45 }
+  - {port: 5, description: PC_GA, vlan: 40 }
+
+
+   

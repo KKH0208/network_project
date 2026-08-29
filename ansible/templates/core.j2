@@ -1,0 +1,52 @@
+hostname {{hostname}}
+dns domain khtech.lab
+!
+ip routing
+!
+enable password qwe123
+username netadmin privilege 15 role network-admin secret qwe123
+!
+interface Loopback0
+   description ROUTER-ID
+   ip address {{loopback_ip}}/32
+
+{% for p in core_port %}
+!
+interface {{p.interface}}
+    description {{p.description}} 
+    no switchport
+    ip address {{p.address}} 
+    ip ospf network point-to-point 
+{% endfor %}
+!
+router ospf 1
+   router-id {{loopback_ip}}
+   auto-cost reference-bandwidth 10000
+   network {{loopback_ip}}/32 area 0.0.0.0
+{% for p in core_port %}
+   network {{p.network}} area 0.0.0.0
+{% endfor %}
+!
+no management api http-commands
+!
+interface Management0
+   description OOB-MGMT (Ansible 컨트롤러)
+   ip address {{OOB_MGMT_IP}}
+!
+ip access-list VTY-MGMT
+   5 permit ip 192.168.56.0/24 any  
+   10 permit ip 10.1.99.0/26 any
+   20 permit ip 10.255.0.0/24 any
+!
+management ssh
+   idle-timeout 10
+   ip access-group VTY-MGMT in
+!
+management console
+   idle-timeout 10
+!
+banner login
+[{{hostname}}] Authorized access only.
+EOF
+!
+end

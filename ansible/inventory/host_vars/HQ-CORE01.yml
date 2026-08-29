@@ -1,0 +1,8 @@
+hostname: HQ-CORE01
+loopback_ip: 10.255.0.1
+OOB_MGMT_IP: 192.168.56.11/24
+core_port:
+  - { interface: Ethernet1, description: To_HQ-CORE02_Et1, address: 10.255.2.1/30, network: 10.255.2.0/30 }
+  - { interface: Ethernet2, description: To_HQ-DIST01_Et1, address: 10.255.2.6/30, network: 10.255.2.4/30 }
+  - { interface: Ethernet3, description: To_HQ-DIST02_Et1, address: 10.255.2.14/30, network: 10.255.2.12/30 }
+  - { interface: Ethernet4, description: To_HQ-EDGE01_Et1, address: 10.255.2.22/30, network: 10.255.2.20/30 }

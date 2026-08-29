@@ -1,0 +1,75 @@
+hostname {{hostname}}
+dns domain khtech.lab
+!
+ip routing
+!
+enable password qwe123
+username netadmin privilege 15 role network-admin secret qwe123
+!
+interface Loopback0
+   description ROUTER-ID
+   ip address {{loopback_ip}}/32
+!
+! --- WAN: 본사 EDGE 방향 (area 1, p2p) ---
+interface Ethernet1
+   description {{ethernet1_description}}
+   no switchport
+   ip address {{ethernet1_ip}}
+   ip ospf network point-to-point
+!
+interface Ethernet2
+   description {{ethernet2_description}}
+   no switchport
+!
+{% for p in ROSA_PORT %}
+interface {{p.interface}}
+   description {{p.description}}
+   encapsulation dot1q vlan {{p.vlan_id}}
+   ip address {{p.ip}}
+   {% if p.helper is defined %}ip helper-address 10.1.100.10 {% endif %}
+
+{% endfor %}
+!
+! =====================================================================
+! OSPF area 1 (stub)
+! totally stubby는 ABR(HQ-EDGE01) 쪽의 no-summary로 완성된다.
+! 지사는 stub 선언만 하면 되며, 양쪽 area 타입이 일치해야 인접이 형성된다.
+! =====================================================================
+router ospf 1
+   router-id {{loopback_ip}}
+   auto-cost reference-bandwidth 10000
+   area {{area_id}} stub
+   passive-interface default
+   no passive-interface Ethernet1
+   network {{loopback_ip}}/32 area {{area_id}}
+   network {{wan_link_ip}} area {{area_id}}
+{% for p in ROSA_PORT %}
+   network {{p.network}} area {{area_id}}
+{% endfor %}
+!
+! --- 관리평면 하드닝 ---
+no management api http-commands
+!
+! --- OOB 관리 인터페이스 (Management0) ---
+interface Management0
+   description OOB-MGMT (Ansible 컨트롤러)
+   ip address {{OOB_MGMT_ip}}
+!
+ip access-list VTY-MGMT
+   5 permit ip 192.168.56.0/24 any    ! OOB 관리망 (Ansible 컨트롤러)
+   10 permit ip {{lan_ip}} any
+   20 permit ip 10.1.99.0/26 any
+   30 permit ip 10.255.0.0/24 any
+!
+management ssh
+   idle-timeout 10
+   ip access-group VTY-MGMT in
+!
+management console
+   idle-timeout 10
+!
+banner login
+[{{hostname}}] Authorized access only.
+EOF
+!
+end

@@ -1,0 +1,12 @@
+hostname: BR2-RTR01
+loopback_ip: 10.255.0.7
+ethernet1_description: To_HQ-EDGE01_Et6
+ethernet1_ip: 10.255.1.6/30
+ethernet2_description: To_BR2-SW01_Et1
+OOB_MGMT_ip: 192.168.56.17/24
+lan_ip: 10.3.99.0/27
+wan_link_ip: 10.255.1.4/30
+area_id: 0.0.0.2
+ROSA_PORT:
+  - {interface: Ethernet2.120 , description: BR2_USER_GW, vlan_id: 120, ip: 10.3.10.1/26, network: 10.3.10.0/26, helper: 10.1.100.10}
+  - {interface: Ethernet2.199 , description: BR2_MGMT_GW, vlan_id: 199, ip: 10.3.99.1/27, network: 10.3.99.0/27}

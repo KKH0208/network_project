@@ -1,0 +1,8 @@
+hostname: HQ-EDGE01
+loopback_ip: 10.255.0.5
+core_port:
+  - {interface: Ethernet1, description: To_HQ-CORE01_Et4, address: 10.255.2.21/30}
+  - {interface: Ethernet2, description: To_HQ-CORE02_Et4, address: 10.255.2.25/30}
+branch_port:
+  - {interface: Ethernet5, description: To_BR1-RTR01_Et1, ip: 10.255.1.1/30, network: 10.255.1.0/30, area: 0.0.0.1}
+  - {interface: Ethernet6, description: To_BR2-RTR01_Et1, ip: 10.255.1.5/30, network: 10.255.1.4/30, area: 0.0.0.2}

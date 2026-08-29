@@ -1,0 +1,28 @@
+hostname: HQ-DIST01
+mst_root: 1
+mst_secondary: 2
+loopback_ip: 10.255.0.3
+port_channel_description: To_HQ-DIST02_Po1
+port3_description: To_HQ-DIST02_Et3_Po1
+port4_description: To_HQ-DIST02_Et4_Po1
+OOB_MGMT_IP: 192.168.56.13/24
+dist_port_1_2:
+  - {interface: Ethernet1, description: To_HQ-CORE01_Et2 , ip: 10.255.2.5/30, network: 10.255.2.4/30}
+  - {interface: Ethernet2, description: To_HQ-CORE02_Et2 , ip: 10.255.2.9/30, network: 10.255.2.8/30}
+dist_port_5_7:
+  - {interface: Ethernet5, description: To_HQ-ACC01_Et1 }
+  - {interface: Ethernet6, description: To_HQ-ACC02_Et1 }
+  - {interface: Ethernet7, description: To_HQ-ACC03_Et1 }
+
+vrrp_vlans:
+  - {vlan_id: 10, description: SALES-GW, ip: 10.1.10.2/26, helper: 10.1.100.10, vrrp_id: 10, vrrp_ip: 10.1.10.1, vrrp_priority: 110}
+  - {vlan_id: 20, description: DEV-GW, ip: 10.1.20.2/26, helper: 10.1.100.10, vrrp_id: 20, vrrp_ip: 10.1.20.1, vrrp_priority: 110}
+  - {vlan_id: 30, description: PROD-GW, ip: 10.1.30.2/25, helper: 10.1.100.10, vrrp_id: 30, vrrp_ip: 10.1.30.1, vrrp_priority: 110}
+  - {vlan_id: 40, description: GA-GW, ip: 10.1.40.2/26, helper: 10.1.100.10, vrrp_id: 40, vrrp_ip: 10.1.40.1, vrrp_priority: 110}
+  - {vlan_id: 45, description: HR-FIN-GW, ip: 10.1.45.2/26, helper: 10.1.100.10, vrrp_id: 45, vrrp_ip: 10.1.45.1, vrrp_priority: 100}
+  - {vlan_id: 50, description: EXEC-GW, ip: 10.1.50.2/27, helper: 10.1.100.10, vrrp_id: 50, vrrp_ip: 10.1.50.1, vrrp_priority: 100}
+  - {vlan_id: 99, description: MGMT-GW, ip: 10.1.99.2/26, vrrp_id: 99, vrrp_ip: 10.1.99.1, vrrp_priority: 110}
+  - {vlan_id: 100, description: SERVER-GW, ip: 10.1.100.2/26, vrrp_id: 100, vrrp_ip: 10.1.100.1, vrrp_priority: 100}
+  - {vlan_id: 666, description: GUEST-GW, ip: 10.1.66.2/26, helper: 10.1.100.10, vrrp_id: 66, vrrp_ip: 10.1.66.1, vrrp_priority: 100}
+
+

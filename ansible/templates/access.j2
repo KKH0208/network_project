@@ -1,0 +1,81 @@
+hostname {{ hostname_acc }}
+dns domain khtech.lab
+!
+enable password qwe123
+username netadmin privilege 15 role network-admin secret qwe123
+!
+spanning-tree mode mstp
+!
+spanning-tree mst configuration
+   name KHTECH
+   revision 1
+   instance 1 vlan 10,20,30,40,99
+   instance 2 vlan 45,50,100,666
+!
+vlan 10
+   name SALES
+vlan 20
+   name DEV
+vlan 30
+   name PROD
+vlan 40
+   name GA
+vlan 45
+   name HR-FIN
+vlan 50
+   name EXEC
+vlan 99
+   name MGMT
+vlan 100
+   name SERVER
+vlan 666
+   name GUEST
+!
+interface Ethernet1
+   description {{ port1_description }}
+   switchport mode trunk
+   switchport trunk allowed vlan 10,20,30,40,45,50,99,100,666
+!
+interface Ethernet2
+   description {{ port2_description }}
+   switchport mode trunk
+   switchport trunk allowed vlan 10,20,30,40,45,50,99,100,666
+!
+{% for p in access_ports %}
+interface Ethernet{{ p.port }}
+   description {{ p.description }}
+   switchport mode access
+   switchport access vlan {{ p.vlan }}
+   spanning-tree portfast
+   spanning-tree bpduguard enable
+!
+{% endfor %}
+interface Vlan99
+   description MGMT
+   ip address {{ MGMT_ip }}
+!
+ip route 0.0.0.0/0 {{ gateway }}
+!
+no management api http-commands
+!
+interface Management0
+   description OOB-MGMT
+   ip address {{ OOB_MGMT_ip }}
+!
+ip access-list VTY-MGMT
+   5 permit ip {{ OOB_MGMT_ip_subnet }} any
+   10 permit ip 10.1.99.0/26 any
+   20 permit ip 10.255.0.0/24 any
+!
+management ssh
+   idle-timeout 10
+   ip access-group VTY-MGMT in
+!
+management console
+   idle-timeout 10
+!
+banner login
+[{{ hostname_acc }}] Authorized access only.
+EOF
+!
+end
